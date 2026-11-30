@@ -31,6 +31,7 @@ async function bootstrap() {
     .addTag('reviews', 'buyer reviews after a completed order')
     .addTag('health', 'health check endpoint with db ping')
     .addTag('auth', 'register and login')
+    .addTag('users', 'User profiles')
     .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, config);

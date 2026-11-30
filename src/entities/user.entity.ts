@@ -1,3 +1,4 @@
+import { Exclude } from 'class-transformer';
 import {
   Entity,
   Column,
@@ -21,6 +22,7 @@ export class User {
   @Column({ type: 'varchar', length: 20, default: UserRole.Member })
   role: UserRole;
 
+  @Exclude()
   @Column({ name: 'password_hash' })
   passwordHash: string;
 
