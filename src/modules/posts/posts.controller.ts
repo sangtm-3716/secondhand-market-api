@@ -32,6 +32,10 @@ export class PostsController {
   @Public()
   @Get(':id')
   @ApiResponse({ status: 200, description: 'Get single post' })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed (uuid expected)',
+  })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.postsService.findOne(id);
@@ -40,6 +44,12 @@ export class PostsController {
   @Post()
   @ApiBearerAuth()
   @ApiResponse({ status: 201, description: 'Post created' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Invalid body, or CATEGORY_NOT_FOUND: categoryId does not exist',
+  })
+  @ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' })
   create(@Body() dto: CreatePostDto, @CurrentUser('id') sellerId: string) {
     return this.postsService.create(dto, sellerId);
   }
@@ -47,6 +57,17 @@ export class PostsController {
   @Patch(':id')
   @ApiBearerAuth()
   @ApiResponse({ status: 200, description: 'Updated post' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Invalid id or body, or CATEGORY_NOT_FOUND: categoryId does not exist',
+  })
+  @ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'NOT_POST_OWNER: not your post, or POST_SOLD: sold posts cannot be edited',
+  })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -60,6 +81,12 @@ export class PostsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()
   @ApiResponse({ status: 204, description: 'Post deleted' })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed (uuid is expected)',
+  })
+  @ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' })
+  @ApiResponse({ status: 403, description: 'NOT_POST_OWNER: not your post' })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
   remove(
     @Param('id', ParseUUIDPipe) id: string,
