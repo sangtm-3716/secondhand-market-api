@@ -54,8 +54,7 @@ export class PostsService {
     return this.posts.save(this.posts.merge(post, dto));
   }
 
-  async remove(id: string, userId: string): Promise<void> {
-    await this.findOwnedPost(id, userId);
+  async remove(id: string): Promise<void> {
     await this.posts.delete(id);
   }
 

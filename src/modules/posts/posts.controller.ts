@@ -9,6 +9,8 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  SetMetadata,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -18,6 +20,8 @@ import { Public } from '../auth/decorators/public.decorator';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { PostsService } from './posts.service';
+import { POST_POLICY, PostPolicyGuard } from './guards/post-policy.guard';
+import { PostPolicy } from '../../common/enums/post-policy.enum';
 
 @ApiTags('posts')
 @UseInterceptors(TransformInterceptor)
@@ -89,12 +93,14 @@ export class PostsController {
     description: 'Validation failed (uuid is expected)',
   })
   @ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' })
-  @ApiResponse({ status: 403, description: 'NOT_POST_OWNER: not your post' })
+  @ApiResponse({
+    status: 403,
+    description: 'NOT_POST_OWNER: not post owner or admin',
+  })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
-  remove(
-    @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser('id') userId: string,
-  ): Promise<void> {
-    return this.postsService.remove(id, userId);
+  @UseGuards(PostPolicyGuard)
+  @SetMetadata(POST_POLICY, PostPolicy.OwnerOrAdmin)
+  remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.postsService.remove(id);
   }
 }

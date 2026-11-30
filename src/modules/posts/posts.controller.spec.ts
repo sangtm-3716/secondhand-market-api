@@ -28,6 +28,7 @@ const validBody = {
 describe('PostsController', () => {
   let app: INestApplication;
   let token: string;
+  let adminToken: string;
 
   // Minimal stand-in for Repository<Post>
   const postsRepo = {
@@ -64,10 +65,16 @@ describe('PostsController', () => {
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
-    token = await moduleRef.get(JwtService).signAsync({
+    const jwt = moduleRef.get(JwtService);
+    token = await jwt.signAsync({
       id: SELLER_ID,
       email: 'seller@x.com',
       role: UserRole.Member,
+    });
+    adminToken = await jwt.signAsync({
+      id: OTHER_USER_ID,
+      email: 'admin@x.com',
+      role: UserRole.Admin,
     });
   });
 
@@ -331,5 +338,38 @@ describe('PostsController', () => {
 
     expect(res.body.code).toBe('NOT_POST_OWNER');
     expect(categoriesRepo.existsBy).not.toHaveBeenCalled();
+  });
+
+  describe('post policy (owner-or-admin on DELETE, owner-only on PATCH)', () => {
+    const asAdmin = () => ({ Authorization: `Bearer ${adminToken}` });
+
+    beforeEach(() => {
+      // The post belongs to SELLER_ID; the admin is OTHER_USER_ID
+      postsRepo.findOneBy.mockResolvedValue({
+        id: POST_ID,
+        sellerId: SELLER_ID,
+        status: PostStatus.Available,
+      });
+    });
+
+    it("DELETE by an admin on someone else's post returns 204", async () => {
+      await request(app.getHttpServer())
+        .delete(`/v1/posts/${POST_ID}`)
+        .set(asAdmin())
+        .expect(204);
+
+      expect(postsRepo.delete).toHaveBeenCalledWith(POST_ID);
+    });
+
+    it("PATCH by an admin on someone else's post still returns 403 NOT_POST_OWNER", async () => {
+      const res = await request(app.getHttpServer())
+        .patch(`/v1/posts/${POST_ID}`)
+        .set(asAdmin())
+        .send({ price: 900000 })
+        .expect(403);
+
+      expect(res.body.code).toBe('NOT_POST_OWNER');
+      expect(postsRepo.save).not.toHaveBeenCalled();
+    });
   });
 });
