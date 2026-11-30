@@ -173,4 +173,19 @@ describe('PostsController', () => {
       expect(postsRepo.delete).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ['get', undefined],
+    ['patch', { price: 900000 }],
+    ['delete', undefined],
+  ] as const)('%s with a non-UUID id returns 400', async (m, b) => {
+    const res = await request(app.getHttpServer())
+      [m]('/v1/posts/khong-phai-uuid')
+      .set(auth())
+      .send(b)
+      .expect(400);
+
+    expect(res.body.message).toBe('Validation failed (uuid is expected)');
+    expect(postsRepo.findOneBy).not.toHaveBeenCalled();
+  });
 });

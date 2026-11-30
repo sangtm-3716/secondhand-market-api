@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common';
@@ -32,7 +33,7 @@ export class PostsController {
   @Get(':id')
   @ApiResponse({ status: 200, description: 'Get single post' })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.postsService.findOne(id);
   }
 
@@ -47,7 +48,7 @@ export class PostsController {
   @ApiBearerAuth()
   @ApiResponse({ status: 200, description: 'Updated post' })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
-  update(@Param('id') id: string, @Body() dto: UpdatePostDto) {
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdatePostDto) {
     return this.postsService.update(id, dto);
   }
 
@@ -56,7 +57,7 @@ export class PostsController {
   @ApiBearerAuth()
   @ApiResponse({ status: 204, description: 'Post deleted' })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
-  remove(@Param('id') id: string): Promise<void> {
+  remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.postsService.remove(id);
   }
 }
