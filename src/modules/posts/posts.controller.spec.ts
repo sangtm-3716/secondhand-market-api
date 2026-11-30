@@ -7,6 +7,7 @@ import request from 'supertest';
 import { configureApp } from '../../configure-app';
 import { PostStatus } from '../../common/enums/post-status.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
+import { Category } from '../../entities/category.entity';
 import { Post } from '../../entities/post.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PostsController } from './posts.controller';
@@ -15,6 +16,7 @@ import { PostsService } from './posts.service';
 const SELLER_ID = '6f1c2a5e-8a7b-4c1d-9e2f-0a1b2c3d4e5f';
 const OTHER_USER_ID = '9a8b7c6d-5e4f-4a3b-9c2d-1e0f2a3b4c5d';
 const POST_ID = '0b9a8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
+const UNKNOWN_CATEGORY_ID = '7e6d5c4b-3a2f-4e1d-9c8b-7a6f5e4d3c2b';
 
 const validBody = {
   title: 'Xe đạp cũ',
@@ -41,8 +43,12 @@ describe('PostsController', () => {
     delete: jest.fn(),
   };
 
+  // Minimal stand-in for Repository<Category>
+  const categoriesRepo = { existsBy: jest.fn() };
+
   beforeEach(async () => {
     jest.clearAllMocks();
+    categoriesRepo.existsBy.mockResolvedValue(true);
 
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'test-secret' })],
@@ -50,6 +56,7 @@ describe('PostsController', () => {
       providers: [
         PostsService,
         { provide: getRepositoryToken(Post), useValue: postsRepo },
+        { provide: getRepositoryToken(Category), useValue: categoriesRepo },
         { provide: APP_GUARD, useClass: JwtAuthGuard },
       ],
     }).compile();
@@ -248,5 +255,72 @@ describe('PostsController', () => {
       .expect(403);
 
     expect(res.body.code).toBe('NOT_POST_OWNER');
+  });
+
+  it('POST /v1/posts with an unknown category returns 400 CATEGORY_NOT_FOUND', async () => {
+    categoriesRepo.existsBy.mockResolvedValue(false);
+
+    const res = await request(app.getHttpServer())
+      .post('/v1/posts')
+      .set(auth())
+      .send(validBody)
+      .expect(400);
+
+    expect(res.body.code).toBe('CATEGORY_NOT_FOUND');
+    expect(categoriesRepo.existsBy).toHaveBeenCalledWith({
+      id: validBody.categoryId,
+    });
+    expect(postsRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('PATCH with an unknown categoryId returns 400 CATEGORY_NOT_FOUND', async () => {
+    postsRepo.findOneBy.mockResolvedValue({
+      id: POST_ID,
+      sellerId: SELLER_ID,
+      ...validBody,
+    });
+    categoriesRepo.existsBy.mockResolvedValue(false);
+
+    const res = await request(app.getHttpServer())
+      .patch(`/v1/posts/${POST_ID}`)
+      .set(auth())
+      .send({ categoryId: UNKNOWN_CATEGORY_ID })
+      .expect(400);
+
+    expect(res.body.code).toBe('CATEGORY_NOT_FOUND');
+    expect(postsRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('PATCH without categoryId skips the category check', async () => {
+    postsRepo.findOneBy.mockResolvedValue({
+      id: POST_ID,
+      sellerId: SELLER_ID,
+      ...validBody,
+    });
+
+    await request(app.getHttpServer())
+      .patch(`/v1/posts/${POST_ID}`)
+      .set(auth())
+      .send({ price: 900000 })
+      .expect(200);
+
+    expect(categoriesRepo.existsBy).not.toHaveBeenCalled();
+  });
+
+  it('PATCH by a non-owner with an unknown categoryId returns 403, not 400', async () => {
+    postsRepo.findOneBy.mockResolvedValue({
+      id: POST_ID,
+      sellerId: OTHER_USER_ID,
+    });
+    categoriesRepo.existsBy.mockResolvedValue(false);
+
+    const res = await request(app.getHttpServer())
+      .patch(`/v1/posts/${POST_ID}`)
+      .set(auth())
+      .send({ categoryId: UNKNOWN_CATEGORY_ID })
+      .expect(403);
+
+    expect(res.body.code).toBe('NOT_POST_OWNER');
+    expect(categoriesRepo.existsBy).not.toHaveBeenCalled();
   });
 });

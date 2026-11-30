@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { AppError } from '../../common/app-error';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { PostStatus } from '../../common/enums/post-status.enum';
+import { Category } from '../../entities/category.entity';
 import { Post } from '../../entities/post.entity';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
@@ -12,6 +13,8 @@ import { UpdatePostDto } from './dto/update-post.dto';
 export class PostsService {
   constructor(
     @InjectRepository(Post) private readonly posts: Repository<Post>,
+    @InjectRepository(Category)
+    private readonly categories: Repository<Category>,
   ) {}
 
   findAll(): Promise<Post[]> {
@@ -30,7 +33,8 @@ export class PostsService {
     return post;
   }
 
-  create(dto: CreatePostDto, sellerId: string): Promise<Post> {
+  async create(dto: CreatePostDto, sellerId: string): Promise<Post> {
+    await this.checkExistingCategory(dto.categoryId);
     const post = this.posts.create(dto);
     post.sellerId = sellerId;
     return this.posts.save(post);
@@ -38,7 +42,6 @@ export class PostsService {
 
   async update(id: string, dto: UpdatePostDto, userId: string): Promise<Post> {
     const post = await this.findOwnedPost(id, userId);
-
     if (post.status === PostStatus.Sold) {
       throw new AppError(
         ErrorCode.PostSold,
@@ -46,6 +49,7 @@ export class PostsService {
         HttpStatus.FORBIDDEN,
       );
     }
+    if (dto.categoryId) await this.checkExistingCategory(dto.categoryId);
 
     return this.posts.save(this.posts.merge(post, dto));
   }
@@ -66,5 +70,17 @@ export class PostsService {
       );
     }
     return post;
+  }
+
+  private async checkExistingCategory(categoryId: string): Promise<void> {
+    const categoryExists = await this.categories.existsBy({ id: categoryId });
+
+    if (!categoryExists) {
+      throw new AppError(
+        ErrorCode.CategoryNotFound,
+        'Category not found',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
   }
 }

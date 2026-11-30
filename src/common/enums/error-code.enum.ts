@@ -8,4 +8,5 @@ export enum ErrorCode {
   ForbiddenRole = 'FORBIDDEN_ROLE',
   NotPostOwner = 'NOT_POST_OWNER',
   PostSold = 'POST_SOLD',
+  CategoryNotFound = 'CATEGORY_NOT_FOUND',
 }
