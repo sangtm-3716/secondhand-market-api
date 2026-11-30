@@ -20,6 +20,7 @@ import { User } from './entities/user.entity';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { PostsModule } from './modules/posts/posts.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { AuthModule } from './modules/auth/auth.module';
     CategoriesModule,
     HealthModule,
     AuthModule,
+    PostsModule,
   ],
   controllers: [AppController],
   providers: [

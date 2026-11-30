@@ -1,0 +1,176 @@
+import { INestApplication } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule, JwtService } from '@nestjs/jwt';
+import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import request from 'supertest';
+import { configureApp } from '../../configure-app';
+import { PostStatus } from '../../common/enums/post-status.enum';
+import { UserRole } from '../../common/enums/user-role.enum';
+import { Post } from '../../entities/post.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PostsController } from './posts.controller';
+import { PostsService } from './posts.service';
+
+const SELLER_ID = '6f1c2a5e-8a7b-4c1d-9e2f-0a1b2c3d4e5f';
+const POST_ID = '0b9a8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
+
+const validBody = {
+  title: 'Xe đạp cũ',
+  description: 'Còn tốt',
+  price: 1500000,
+  categoryId: '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f',
+};
+
+describe('PostsController', () => {
+  let app: INestApplication;
+  let token: string;
+
+  // Minimal stand-in for Repository<Post>
+  const postsRepo = {
+    find: jest.fn(),
+    findOneBy: jest.fn(),
+    create: jest.fn((data: Partial<Post>) => ({ ...data })),
+    save: jest.fn((post: Partial<Post>) =>
+      Promise.resolve({ id: POST_ID, status: PostStatus.Available, ...post }),
+    ),
+    merge: jest.fn((post: Post, data: Partial<Post>) =>
+      Object.assign(post, data),
+    ),
+    delete: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [JwtModule.register({ secret: 'test-secret' })],
+      controllers: [PostsController],
+      providers: [
+        PostsService,
+        { provide: getRepositoryToken(Post), useValue: postsRepo },
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+      ],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
+    token = await moduleRef.get(JwtService).signAsync({
+      id: SELLER_ID,
+      email: 'seller@x.com',
+      role: UserRole.Member,
+    });
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  const auth = () => ({ Authorization: `Bearer ${token}` });
+
+  it('GET /v1/posts lists posts newest first without a token', async () => {
+    postsRepo.find.mockResolvedValue([{ id: POST_ID }]);
+
+    await request(app.getHttpServer())
+      .get('/v1/posts')
+      .expect(200, [{ id: POST_ID }]);
+    expect(postsRepo.find).toHaveBeenCalledWith({
+      order: { createdAt: 'DESC' },
+    });
+  });
+
+  it('GET /v1/posts/:id returns the post without a token', async () => {
+    postsRepo.findOneBy.mockResolvedValue({ id: POST_ID });
+
+    await request(app.getHttpServer())
+      .get(`/v1/posts/${POST_ID}`)
+      .expect(200, { id: POST_ID });
+  });
+
+  it('POST /v1/posts creates an available post for the token user', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/v1/posts')
+      .set(auth())
+      .send(validBody)
+      .expect(201);
+
+    expect(res.body).toMatchObject({
+      ...validBody,
+      status: PostStatus.Available,
+      sellerId: SELLER_ID,
+    });
+  });
+
+  it('POST /v1/posts rejects an invalid body', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/v1/posts')
+      .set(auth())
+      .send({ ...validBody, price: -5 })
+      .expect(400);
+
+    expect(res.body.message).toContain('price must not be less than 1');
+    expect(Array.isArray(res.body.details.message)).toBe(true);
+  });
+
+  it('PATCH /v1/posts/:id updates and returns the post', async () => {
+    postsRepo.findOneBy.mockResolvedValue({ id: POST_ID, ...validBody });
+
+    const res = await request(app.getHttpServer())
+      .patch(`/v1/posts/${POST_ID}`)
+      .set(auth())
+      .send({ price: 900000 })
+      .expect(200);
+
+    expect(res.body).toMatchObject({ ...validBody, price: 900000 });
+  });
+
+  it('DELETE /v1/posts/:id returns 204 with no body', async () => {
+    postsRepo.findOneBy.mockResolvedValue({ id: POST_ID });
+
+    const res = await request(app.getHttpServer())
+      .delete(`/v1/posts/${POST_ID}`)
+      .set(auth())
+      .expect(204);
+
+    expect(res.text).toBe('');
+    expect(postsRepo.delete).toHaveBeenCalledWith(POST_ID);
+  });
+
+  it('POST /v1/posts returns 401 without a token', async () => {
+    await request(app.getHttpServer())
+      .post('/v1/posts')
+      .send(validBody)
+      .expect(401);
+  });
+
+  it.each([
+    ['patch', { price: 900000 }],
+    ['delete', undefined],
+  ] as const)('%s /v1/posts/:id returns 401 without a token', async (m, b) => {
+    await request(app.getHttpServer())
+      [m](`/v1/posts/${POST_ID}`)
+      .send(b)
+      .expect(401);
+  });
+
+  it.each([
+    ['get', undefined],
+    ['patch', { price: 900000 }],
+    ['delete', undefined],
+  ] as const)(
+    '%s on a missing post returns 404 POST_NOT_FOUND',
+    async (m, b) => {
+      postsRepo.findOneBy.mockResolvedValue(null);
+
+      const res = await request(app.getHttpServer())
+        [m](`/v1/posts/${POST_ID}`)
+        .set(auth())
+        .send(b)
+        .expect(404);
+
+      expect(res.body.code).toBe('POST_NOT_FOUND');
+      expect(postsRepo.delete).not.toHaveBeenCalled();
+    },
+  );
+});
