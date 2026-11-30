@@ -13,8 +13,8 @@ import { User } from './user.entity';
 
 @Entity('posts')
 export class Post {
-  @PrimaryGeneratedColumn()
-  id: number;
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
 
   @Column()
   title: string;
@@ -28,15 +28,15 @@ export class Post {
   @Column({ type: 'enum', enum: PostStatus, default: PostStatus.Available })
   status: PostStatus;
 
-  @Column({ name: 'seller_id' })
-  sellerId: number;
+  @Column({ name: 'seller_id', type: 'uuid' })
+  sellerId: string;
 
   @ManyToOne(() => User)
   @JoinColumn({ name: 'seller_id' })
   seller: User;
 
-  @Column({ name: 'category_id' })
-  categoryId: number;
+  @Column({ name: 'category_id', type: 'uuid' })
+  categoryId: string;
 
   @ManyToOne(() => Category)
   @JoinColumn({ name: 'category_id' })

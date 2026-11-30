@@ -14,25 +14,25 @@ import { User } from './user.entity';
 @Entity('reviews')
 @Check('"stars" BETWEEN 1 AND 5')
 export class Review {
-  @PrimaryGeneratedColumn()
-  id: number;
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
 
-  @Column({ name: 'order_id' })
-  orderId: number;
+  @Column({ name: 'order_id', type: 'uuid' })
+  orderId: string;
 
   @OneToOne(() => Order)
   @JoinColumn({ name: 'order_id' })
   order: Order;
 
-  @Column({ name: 'reviewer_id' })
-  reviewerId: number;
+  @Column({ name: 'reviewer_id', type: 'uuid' })
+  reviewerId: string;
 
   @ManyToOne(() => User)
   @JoinColumn({ name: 'reviewer_id' })
   reviewer: User;
 
-  @Column({ name: 'reviewee_id' })
-  revieweeId: number;
+  @Column({ name: 'reviewee_id', type: 'uuid' })
+  revieweeId: string;
 
   @ManyToOne(() => User)
   @JoinColumn({ name: 'reviewee_id' })
