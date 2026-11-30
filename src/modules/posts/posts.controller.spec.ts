@@ -216,4 +216,37 @@ describe('PostsController', () => {
       expect(postsRepo.delete).not.toHaveBeenCalled();
     },
   );
+
+  it('PATCH on a sold post returns 403 POST_SOLD even for the owner', async () => {
+    postsRepo.findOneBy.mockResolvedValue({
+      id: POST_ID,
+      sellerId: SELLER_ID,
+      status: PostStatus.Sold,
+    });
+
+    const res = await request(app.getHttpServer())
+      .patch(`/v1/posts/${POST_ID}`)
+      .set(auth())
+      .send({ price: 900000 })
+      .expect(403);
+
+    expect(res.body.code).toBe('POST_SOLD');
+    expect(postsRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('PATCH on a sold post by another user returns 403 NOT_POST_OWNER', async () => {
+    postsRepo.findOneBy.mockResolvedValue({
+      id: POST_ID,
+      sellerId: OTHER_USER_ID,
+      status: PostStatus.Sold,
+    });
+
+    const res = await request(app.getHttpServer())
+      .patch(`/v1/posts/${POST_ID}`)
+      .set(auth())
+      .send({ price: 900000 })
+      .expect(403);
+
+    expect(res.body.code).toBe('NOT_POST_OWNER');
+  });
 });

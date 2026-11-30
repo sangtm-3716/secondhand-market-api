@@ -7,4 +7,5 @@ export enum ErrorCode {
   InvalidRefreshToken = 'INVALID_REFRESH_TOKEN',
   ForbiddenRole = 'FORBIDDEN_ROLE',
   NotPostOwner = 'NOT_POST_OWNER',
+  PostSold = 'POST_SOLD',
 }

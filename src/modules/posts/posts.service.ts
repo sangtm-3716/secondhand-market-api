@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppError } from '../../common/app-error';
 import { ErrorCode } from '../../common/enums/error-code.enum';
+import { PostStatus } from '../../common/enums/post-status.enum';
 import { Post } from '../../entities/post.entity';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
@@ -37,6 +38,15 @@ export class PostsService {
 
   async update(id: string, dto: UpdatePostDto, userId: string): Promise<Post> {
     const post = await this.findOwnedPost(id, userId);
+
+    if (post.status === PostStatus.Sold) {
+      throw new AppError(
+        ErrorCode.PostSold,
+        'A sold post cannot be edited',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
     return this.posts.save(this.posts.merge(post, dto));
   }
 
