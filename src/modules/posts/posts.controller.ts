@@ -9,8 +9,10 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { TransformInterceptor } from '../../common/transform.interceptor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { CreatePostDto } from './dto/create-post.dto';
@@ -18,6 +20,7 @@ import { UpdatePostDto } from './dto/update-post.dto';
 import { PostsService } from './posts.service';
 
 @ApiTags('posts')
+@UseInterceptors(TransformInterceptor)
 @Controller({ version: '1', path: 'posts' })
 export class PostsController {
   constructor(private readonly postsService: PostsService) {}

@@ -80,9 +80,14 @@ describe('PostsController', () => {
   it('GET /v1/posts lists posts newest first without a token', async () => {
     postsRepo.find.mockResolvedValue([{ id: POST_ID }]);
 
-    await request(app.getHttpServer())
-      .get('/v1/posts')
-      .expect(200, [{ id: POST_ID }]);
+    const res = await request(app.getHttpServer()).get('/v1/posts').expect(200);
+
+    // TransformInterceptor wraps every success body as { data, meta }
+    expect(Object.keys(res.body).sort()).toEqual(['data', 'meta']);
+    expect(res.body.data).toEqual([{ id: POST_ID }]);
+    expect(new Date(res.body.meta.requestedAt).toISOString()).toBe(
+      res.body.meta.requestedAt,
+    );
     expect(postsRepo.find).toHaveBeenCalledWith({
       order: { createdAt: 'DESC' },
     });
@@ -91,9 +96,11 @@ describe('PostsController', () => {
   it('GET /v1/posts/:id returns the post without a token', async () => {
     postsRepo.findOneBy.mockResolvedValue({ id: POST_ID });
 
-    await request(app.getHttpServer())
+    const res = await request(app.getHttpServer())
       .get(`/v1/posts/${POST_ID}`)
-      .expect(200, { id: POST_ID });
+      .expect(200);
+
+    expect(res.body.data).toEqual({ id: POST_ID });
   });
 
   it('POST /v1/posts creates an available post for the token user', async () => {
@@ -103,7 +110,7 @@ describe('PostsController', () => {
       .send(validBody)
       .expect(201);
 
-    expect(res.body).toMatchObject({
+    expect(res.body.data).toMatchObject({
       ...validBody,
       status: PostStatus.Available,
       sellerId: SELLER_ID,
@@ -117,6 +124,8 @@ describe('PostsController', () => {
       .send({ ...validBody, price: -5 })
       .expect(400);
 
+    // Errors are not wrapped: they keep the AllExceptionsFilter shape
+    expect(res.body).not.toHaveProperty('data');
     expect(res.body.message).toContain('price must not be less than 1');
     expect(Array.isArray(res.body.details.message)).toBe(true);
   });
@@ -134,7 +143,7 @@ describe('PostsController', () => {
       .send({ price: 900000 })
       .expect(200);
 
-    expect(res.body).toMatchObject({ ...validBody, price: 900000 });
+    expect(res.body.data).toMatchObject({ ...validBody, price: 900000 });
   });
 
   it('DELETE /v1/posts/:id returns 204 with no body', async () => {

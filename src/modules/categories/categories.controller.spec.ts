@@ -41,9 +41,14 @@ describe('CategoriesController', () => {
     const categories = [{ id: 'c1', name: 'Sách', slug: 'sach' }];
     categoriesRepo.find.mockResolvedValue(categories);
 
-    await request(app.getHttpServer())
+    const res = await request(app.getHttpServer())
       .get('/v1/categories')
-      .expect(200, categories);
+      .expect(200);
+
+    expect(res.body).toEqual({
+      data: categories,
+      meta: { requestedAt: expect.any(String) },
+    });
     expect(categoriesRepo.find).toHaveBeenCalledWith({
       order: { name: 'ASC' },
     });
