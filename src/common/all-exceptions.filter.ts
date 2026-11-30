@@ -51,7 +51,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       } else {
         const b = body as Record<string, unknown>;
         if (typeof b.code === 'string') code = b.code;
-        else if (!isRedundantNestBody(b, status)) details = body;
+        else if (Array.isArray(b.message) || !isRedundantNestBody(b, status))
+          details = body;
 
         if (Array.isArray(b.message)) message = b.message.join('; ');
         else if (typeof b.message === 'string') message = b.message;
