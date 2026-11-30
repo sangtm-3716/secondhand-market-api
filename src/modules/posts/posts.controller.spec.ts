@@ -13,6 +13,7 @@ import { PostsController } from './posts.controller';
 import { PostsService } from './posts.service';
 
 const SELLER_ID = '6f1c2a5e-8a7b-4c1d-9e2f-0a1b2c3d4e5f';
+const OTHER_USER_ID = '9a8b7c6d-5e4f-4a3b-9c2d-1e0f2a3b4c5d';
 const POST_ID = '0b9a8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
 
 const validBody = {
@@ -114,7 +115,11 @@ describe('PostsController', () => {
   });
 
   it('PATCH /v1/posts/:id updates and returns the post', async () => {
-    postsRepo.findOneBy.mockResolvedValue({ id: POST_ID, ...validBody });
+    postsRepo.findOneBy.mockResolvedValue({
+      id: POST_ID,
+      sellerId: SELLER_ID,
+      ...validBody,
+    });
 
     const res = await request(app.getHttpServer())
       .patch(`/v1/posts/${POST_ID}`)
@@ -126,7 +131,7 @@ describe('PostsController', () => {
   });
 
   it('DELETE /v1/posts/:id returns 204 with no body', async () => {
-    postsRepo.findOneBy.mockResolvedValue({ id: POST_ID });
+    postsRepo.findOneBy.mockResolvedValue({ id: POST_ID, sellerId: SELLER_ID });
 
     const res = await request(app.getHttpServer())
       .delete(`/v1/posts/${POST_ID}`)
@@ -188,4 +193,27 @@ describe('PostsController', () => {
     expect(res.body.message).toBe('Validation failed (uuid is expected)');
     expect(postsRepo.findOneBy).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['patch', { price: 900000 }],
+    ['delete', undefined],
+  ] as const)(
+    "%s on someone else's post returns 403 NOT_POST_OWNER",
+    async (m, b) => {
+      postsRepo.findOneBy.mockResolvedValue({
+        id: POST_ID,
+        sellerId: OTHER_USER_ID,
+      });
+
+      const res = await request(app.getHttpServer())
+        [m](`/v1/posts/${POST_ID}`)
+        .set(auth())
+        .send(b)
+        .expect(403);
+
+      expect(res.body.code).toBe('NOT_POST_OWNER');
+      expect(postsRepo.save).not.toHaveBeenCalled();
+      expect(postsRepo.delete).not.toHaveBeenCalled();
+    },
+  );
 });

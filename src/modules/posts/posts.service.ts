@@ -35,13 +35,26 @@ export class PostsService {
     return this.posts.save(post);
   }
 
-  async update(id: string, dto: UpdatePostDto): Promise<Post> {
-    const post = await this.findOne(id);
+  async update(id: string, dto: UpdatePostDto, userId: string): Promise<Post> {
+    const post = await this.findOwnedPost(id, userId);
     return this.posts.save(this.posts.merge(post, dto));
   }
 
-  async remove(id: string): Promise<void> {
-    await this.findOne(id);
+  async remove(id: string, userId: string): Promise<void> {
+    await this.findOwnedPost(id, userId);
     await this.posts.delete(id);
+  }
+
+  private async findOwnedPost(id: string, userId: string): Promise<Post> {
+    const post = await this.findOne(id);
+
+    if (post.sellerId !== userId) {
+      throw new AppError(
+        ErrorCode.NotPostOwner,
+        'Only the owner of the post can perform this action',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    return post;
   }
 }

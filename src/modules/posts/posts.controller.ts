@@ -48,8 +48,12 @@ export class PostsController {
   @ApiBearerAuth()
   @ApiResponse({ status: 200, description: 'Updated post' })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdatePostDto) {
-    return this.postsService.update(id, dto);
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePostDto,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.postsService.update(id, dto, userId);
   }
 
   @Delete(':id')
@@ -57,7 +61,10 @@ export class PostsController {
   @ApiBearerAuth()
   @ApiResponse({ status: 204, description: 'Post deleted' })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
-  remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
-    return this.postsService.remove(id);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') userId: string,
+  ): Promise<void> {
+    return this.postsService.remove(id, userId);
   }
 }
