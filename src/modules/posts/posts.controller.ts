@@ -22,6 +22,8 @@ import { UpdatePostDto } from './dto/update-post.dto';
 import { PostsService } from './posts.service';
 import { POST_POLICY, PostPolicyGuard } from './guards/post-policy.guard';
 import { PostPolicy } from '../../common/enums/post-policy.enum';
+import { Post as PostEntity } from '../../entities/post.entity';
+import { CurrentPost } from './decorators/current-post.decorator';
 
 @ApiTags('posts')
 @UseInterceptors(TransformInterceptor)
@@ -76,12 +78,10 @@ export class PostsController {
       'NOT_POST_OWNER: not your post, or POST_SOLD: sold posts cannot be edited',
   })
   @ApiResponse({ status: 404, description: 'POST_NOT_FOUND' })
-  update(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdatePostDto,
-    @CurrentUser('id') userId: string,
-  ) {
-    return this.postsService.update(id, dto, userId);
+  @UseGuards(PostPolicyGuard)
+  @SetMetadata(POST_POLICY, PostPolicy.Owner)
+  update(@Body() dto: UpdatePostDto, @CurrentPost() post: PostEntity) {
+    return this.postsService.update(post, dto);
   }
 
   @Delete(':id')

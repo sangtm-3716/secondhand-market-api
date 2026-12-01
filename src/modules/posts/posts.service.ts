@@ -40,8 +40,7 @@ export class PostsService {
     return this.posts.save(post);
   }
 
-  async update(id: string, dto: UpdatePostDto, userId: string): Promise<Post> {
-    const post = await this.findOwnedPost(id, userId);
+  async update(post: Post, dto: UpdatePostDto): Promise<Post> {
     if (post.status === PostStatus.Sold) {
       throw new AppError(
         ErrorCode.PostSold,
@@ -56,19 +55,6 @@ export class PostsService {
 
   async remove(id: string): Promise<void> {
     await this.posts.delete(id);
-  }
-
-  private async findOwnedPost(id: string, userId: string): Promise<Post> {
-    const post = await this.findOne(id);
-
-    if (post.sellerId !== userId) {
-      throw new AppError(
-        ErrorCode.NotPostOwner,
-        'Only the owner of the post can perform this action',
-        HttpStatus.FORBIDDEN,
-      );
-    }
-    return post;
   }
 
   private async checkExistingCategory(categoryId: string): Promise<void> {

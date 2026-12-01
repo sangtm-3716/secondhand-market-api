@@ -151,6 +151,8 @@ describe('PostsController', () => {
       .expect(200);
 
     expect(res.body.data).toMatchObject({ ...validBody, price: 900000 });
+    // The guard loads the post once; the service reuses it
+    expect(postsRepo.findOneBy).toHaveBeenCalledTimes(1);
   });
 
   it('DELETE /v1/posts/:id returns 204 with no body', async () => {
