@@ -39,6 +39,13 @@ describe('UpdatePostDto', () => {
     );
   });
 
+  it.each(['title', 'description', 'price', 'categoryId'])(
+    'rejects null %s',
+    async (field) => {
+      expect(await validate({ [field]: null })).not.toEqual([]);
+    },
+  );
+
   it('rejects unknown fields', async () => {
     expect(await validate({ status: 'sold' })).toContain(
       'property status should not exist',
