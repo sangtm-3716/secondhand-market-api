@@ -7,6 +7,7 @@ import { PostStatus } from '../../common/enums/post-status.enum';
 import { Category } from '../../entities/category.entity';
 import { Post } from '../../entities/post.entity';
 import { CreatePostDto } from './dto/create-post.dto';
+import { QueryPostsDto } from './dto/query-posts.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 
 @Injectable()
@@ -17,8 +18,16 @@ export class PostsService {
     private readonly categories: Repository<Category>,
   ) {}
 
-  findAll(): Promise<Post[]> {
-    return this.posts.find({ order: { createdAt: 'DESC' } });
+  async findAll({ page, limit }: QueryPostsDto) {
+    const [items, total] = await this.posts.findAndCount({
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+    return {
+      items,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
   }
 
   async findOne(id: string): Promise<Post> {

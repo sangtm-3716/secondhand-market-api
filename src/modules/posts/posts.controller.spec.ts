@@ -32,7 +32,7 @@ describe('PostsController', () => {
 
   // Minimal stand-in for Repository<Post>
   const postsRepo = {
-    find: jest.fn(),
+    findAndCount: jest.fn(),
     findOneBy: jest.fn(),
     create: jest.fn((data: Partial<Post>) => ({ ...data })),
     save: jest.fn((post: Partial<Post>) =>
@@ -84,20 +84,58 @@ describe('PostsController', () => {
 
   const auth = () => ({ Authorization: `Bearer ${token}` });
 
-  it('GET /v1/posts lists posts newest first without a token', async () => {
-    postsRepo.find.mockResolvedValue([{ id: POST_ID }]);
+  it('GET /v1/posts returns the first page with defaults, without a token', async () => {
+    postsRepo.findAndCount.mockResolvedValue([[{ id: POST_ID }], 45]);
 
     const res = await request(app.getHttpServer()).get('/v1/posts').expect(200);
 
     // TransformInterceptor wraps every success body as { data, meta }
     expect(Object.keys(res.body).sort()).toEqual(['data', 'meta']);
-    expect(res.body.data).toEqual([{ id: POST_ID }]);
+    expect(res.body.data).toEqual({
+      items: [{ id: POST_ID }],
+      meta: { page: 1, limit: 20, total: 45, totalPages: 3 },
+    });
     expect(new Date(res.body.meta.requestedAt).toISOString()).toBe(
       res.body.meta.requestedAt,
     );
-    expect(postsRepo.find).toHaveBeenCalledWith({
-      order: { createdAt: 'DESC' },
+    expect(postsRepo.findAndCount).toHaveBeenCalledWith({
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: 0,
+      take: 20,
     });
+  });
+
+  it('GET /v1/posts?page=3&limit=5 skips (page - 1) * limit records', async () => {
+    postsRepo.findAndCount.mockResolvedValue([[], 12]);
+
+    const res = await request(app.getHttpServer())
+      .get('/v1/posts?page=3&limit=5')
+      .expect(200);
+
+    expect(res.body.data.meta).toEqual({
+      page: 3,
+      limit: 5,
+      total: 12,
+      totalPages: 3,
+    });
+    expect(postsRepo.findAndCount).toHaveBeenCalledWith(
+      expect.objectContaining({ skip: 10, take: 5 }),
+    );
+  });
+
+  it.each([
+    ['limit=51', 'limit must not be greater than 50'],
+    ['limit=0', 'limit must not be less than 1'],
+    ['page=0', 'page must not be less than 1'],
+    ['page=abc', 'page must be an integer number'],
+    ['page=1.5', 'page must be an integer number'],
+  ])('GET /v1/posts?%s returns 400', async (qs, message) => {
+    const res = await request(app.getHttpServer())
+      .get(`/v1/posts?${qs}`)
+      .expect(400);
+
+    expect(JSON.stringify(res.body)).toContain(message);
+    expect(postsRepo.findAndCount).not.toHaveBeenCalled();
   });
 
   it('GET /v1/posts/:id returns the post without a token', async () => {

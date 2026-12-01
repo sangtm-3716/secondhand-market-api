@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   SetMetadata,
   UseGuards,
   UseInterceptors,
@@ -18,6 +19,7 @@ import { TransformInterceptor } from '../../common/transform.interceptor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { CreatePostDto } from './dto/create-post.dto';
+import { QueryPostsDto } from './dto/query-posts.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { PostsService } from './posts.service';
 import { POST_POLICY, PostPolicyGuard } from './guards/post-policy.guard';
@@ -33,9 +35,10 @@ export class PostsController {
 
   @Public()
   @Get()
-  @ApiResponse({ status: 200, description: 'List of posts' })
-  findAll() {
-    return this.postsService.findAll();
+  @ApiResponse({ status: 200, description: 'Paginated list of posts' })
+  @ApiResponse({ status: 400, description: 'Invalid page or limit' })
+  findAll(@Query() query: QueryPostsDto) {
+    return this.postsService.findAll(query);
   }
 
   @Public()
