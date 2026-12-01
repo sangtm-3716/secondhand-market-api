@@ -10,6 +10,8 @@ import { CreatePostDto } from './dto/create-post.dto';
 import { QueryPostsDto } from './dto/query-posts.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
+
 @Injectable()
 export class PostsService {
   constructor(
@@ -18,12 +20,42 @@ export class PostsService {
     private readonly categories: Repository<Category>,
   ) {}
 
-  async findAll({ page, limit }: QueryPostsDto) {
-    const [items, total] = await this.posts.findAndCount({
-      order: { createdAt: 'DESC', id: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+  async findAll(query: QueryPostsDto) {
+    const { page, limit, categoryId, minPrice, maxPrice, q, sortBy, order } =
+      query;
+    if (
+      minPrice !== undefined &&
+      maxPrice !== undefined &&
+      minPrice > maxPrice
+    ) {
+      throw new AppError(
+        ErrorCode.InvalidPriceRange,
+        'minPrice must not be greater than maxPrice',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const qb = this.posts.createQueryBuilder('post');
+
+    if (categoryId !== undefined) {
+      qb.andWhere('post.categoryId = :categoryId', { categoryId });
+    }
+    if (minPrice !== undefined) {
+      qb.andWhere('post.price >= :minPrice', { minPrice });
+    }
+    if (maxPrice !== undefined) {
+      qb.andWhere('post.price <= :maxPrice', { maxPrice });
+    }
+    if (q !== undefined) {
+      qb.andWhere('post.title ILIKE :q', { q: `%${escapeLike(q)}%` });
+    }
+
+    const [items, total] = await qb
+      .orderBy(`post.${sortBy}`, order)
+      .addOrderBy('post.id', order)
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
     return {
       items,
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },

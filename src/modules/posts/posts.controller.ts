@@ -36,7 +36,11 @@ export class PostsController {
   @Public()
   @Get()
   @ApiResponse({ status: 200, description: 'Paginated list of posts' })
-  @ApiResponse({ status: 400, description: 'Invalid page or limit' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Invalid query params, or INVALID_PRICE_RANGE: minPrice is greater than maxPrice',
+  })
   findAll(@Query() query: QueryPostsDto) {
     return this.postsService.findAll(query);
   }
