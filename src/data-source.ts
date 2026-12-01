@@ -1,3 +1,4 @@
+import './config/env';
 import { DataSource } from 'typeorm';
 import { DEFAULT_DB_TYPE } from './common/constants/app.constants';
 import { Category } from './entities/category.entity';
@@ -6,8 +7,6 @@ import { Post } from './entities/post.entity';
 import { RefreshToken } from './entities/refresh-token.entity';
 import { Review } from './entities/review.entity';
 import { User } from './entities/user.entity';
-
-process.loadEnvFile();
 
 export default new DataSource({
   type: (process.env.DB_TYPE as typeof DEFAULT_DB_TYPE) ?? DEFAULT_DB_TYPE,

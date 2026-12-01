@@ -1,4 +1,5 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { env } from '../../../config/env';
 import { CreatePostDto } from './create-post.dto';
 
 // Same options as the global pipe in configureApp
@@ -37,6 +38,12 @@ describe('CreatePostDto', () => {
     expect(await validate({ ...validBody, price: -5 })).toContain(
       'price must not be less than 1',
     );
+  });
+
+  it('rejects a price above MAX_PRICE', async () => {
+    expect(
+      await validate({ ...validBody, price: env.MAX_PRICE + 1 }),
+    ).toContain(`price must not be greater than ${env.MAX_PRICE}`);
   });
 
   it('rejects a non-integer price', async () => {

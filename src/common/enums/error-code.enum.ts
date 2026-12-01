@@ -11,4 +11,5 @@ export enum ErrorCode {
   CategoryNotFound = 'CATEGORY_NOT_FOUND',
   UserNotFound = 'USER_NOT_FOUND',
   InvalidId = 'INVALID_ID',
+  InvalidConfig = 'INVALID_CONFIG',
 }
