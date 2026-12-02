@@ -10,9 +10,10 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-
-export const POST_SORT_FIELDS = ['createdAt', 'price'] as const;
-export const SORT_ORDERS = ['ASC', 'DESC'] as const;
+import {
+  POST_SORT_FIELDS,
+  SORT_ORDERS,
+} from '../../../common/constants/post.constants';
 
 export class QueryPostsDto {
   @ApiPropertyOptional({
@@ -75,7 +76,7 @@ export class QueryPostsDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
-  q?: string;
+  keyword?: string;
 
   @ApiPropertyOptional({ enum: POST_SORT_FIELDS, default: 'createdAt' })
   @IsOptional()

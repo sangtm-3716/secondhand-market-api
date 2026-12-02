@@ -6,7 +6,6 @@ import { ErrorCode } from '../../common/enums/error-code.enum';
 import { PostStatus } from '../../common/enums/post-status.enum';
 import { Category } from '../../entities/category.entity';
 import { Post } from '../../entities/post.entity';
-import { User } from '../../entities/user.entity';
 import { CreatePostDto } from './dto/create-post.dto';
 import { QueryPostsDto } from './dto/query-posts.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
@@ -22,8 +21,16 @@ export class PostsService {
   ) {}
 
   async findAll(query: QueryPostsDto) {
-    const { page, limit, categoryId, minPrice, maxPrice, q, sortBy, order } =
-      query;
+    const {
+      page,
+      limit,
+      categoryId,
+      minPrice,
+      maxPrice,
+      keyword,
+      sortBy,
+      order,
+    } = query;
     if (
       minPrice !== undefined &&
       maxPrice !== undefined &&
@@ -35,22 +42,24 @@ export class PostsService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    const qb = this.posts.createQueryBuilder('post');
+    const queryBuilder = this.posts.createQueryBuilder('post');
 
     if (categoryId !== undefined) {
-      qb.andWhere('post.categoryId = :categoryId', { categoryId });
+      queryBuilder.andWhere('post.categoryId = :categoryId', { categoryId });
     }
     if (minPrice !== undefined) {
-      qb.andWhere('post.price >= :minPrice', { minPrice });
+      queryBuilder.andWhere('post.price >= :minPrice', { minPrice });
     }
     if (maxPrice !== undefined) {
-      qb.andWhere('post.price <= :maxPrice', { maxPrice });
+      queryBuilder.andWhere('post.price <= :maxPrice', { maxPrice });
     }
-    if (q !== undefined) {
-      qb.andWhere('post.title ILIKE :q', { q: `%${escapeLike(q)}%` });
+    if (keyword !== undefined) {
+      queryBuilder.andWhere('post.title ILIKE :keyword', {
+        keyword: `%${escapeLike(keyword)}%`,
+      });
     }
 
-    const [items, total] = await qb
+    const [items, total] = await queryBuilder
       .orderBy(`post.${sortBy}`, order)
       .addOrderBy('post.id', order)
       .skip((page - 1) * limit)
@@ -61,30 +70,6 @@ export class PostsService {
       items,
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
-  }
-
-  async findAllNPlusOne({ page, limit }: QueryPostsDto) {
-    const items = await this.posts.find({
-      order: { createdAt: 'DESC', id: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
-    for (const post of items) {
-      post.seller = (await this.posts.manager.findOneBy(User, {
-        id: post.sellerId,
-      }))!;
-    }
-    return items;
-  }
-
-  async findAllWithSeller({ page, limit }: QueryPostsDto) {
-    const [items, total] = await this.posts.findAndCount({
-      relations: { seller: true },
-      order: { createdAt: 'DESC', id: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
-    return { items, total };
   }
 
   async findOne(id: string): Promise<Post> {
