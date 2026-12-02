@@ -1,5 +1,13 @@
-import { Body, Controller, Post, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  UseInterceptors,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { TransformInterceptor } from '../../common/transform.interceptor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -27,5 +35,14 @@ export class OrdersController {
   })
   create(@Body() dto: CreateOrderDto, @CurrentUser('id') buyerId: string) {
     return this.ordersService.create(dto, buyerId);
+  }
+
+  @Get()
+  @ApiBearerAuth()
+  @ApiResponse({ status: 200, description: 'Paginated list of my orders' })
+  @ApiResponse({ status: 400, description: 'Invalid query params' })
+  @ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' })
+  get(@CurrentUser('id') userId: string, @Query() query: PaginationQueryDto) {
+    return this.ordersService.get(userId, query);
   }
 }

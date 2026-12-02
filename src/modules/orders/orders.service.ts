@@ -1,16 +1,22 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { DataSource, In } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { AppError } from '../../common/app-error';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { OrderStatus } from '../../common/enums/order-status.enum';
 import { PostStatus } from '../../common/enums/post-status.enum';
 import { Order } from '../../entities/order.entity';
 import { Post } from '../../entities/post.entity';
+import { InjectRepository } from '@nestjs/typeorm';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    @InjectRepository(Order)
+    private readonly orders: Repository<Order>,
+  ) {}
 
   create(dto: CreateOrderDto, buyerId: string): Promise<Order> {
     return this.dataSource.transaction(async (manager) => {
@@ -60,5 +66,19 @@ export class OrdersService {
       await manager.update(Post, post.id, { status: PostStatus.Reserved });
       return order;
     });
+  }
+
+  async get(userId: string, { page, limit }: PaginationQueryDto) {
+    const [items, total] = await this.orders.findAndCount({
+      where: { buyerId: userId },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+
+    return {
+      items,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
   }
 }
