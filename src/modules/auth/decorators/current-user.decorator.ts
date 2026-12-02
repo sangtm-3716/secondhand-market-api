@@ -3,8 +3,8 @@ import { Request } from 'express';
 import { JwtPayload } from '../jwt-payload';
 
 export const CurrentUser = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext): JwtPayload => {
+  (key: keyof JwtPayload | undefined, ctx: ExecutionContext) => {
     const req = ctx.switchToHttp().getRequest<Request & { user: JwtPayload }>();
-    return req.user;
+    return key ? req.user?.[key] : req.user;
   },
 );

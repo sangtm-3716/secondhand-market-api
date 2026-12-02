@@ -19,18 +19,18 @@ import { User } from './user.entity';
   where: `"status" IN ('pending', 'confirmed')`,
 })
 export class Order {
-  @PrimaryGeneratedColumn()
-  id: number;
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
 
-  @Column({ name: 'post_id' })
-  postId: number;
+  @Column({ name: 'post_id', type: 'uuid' })
+  postId: string;
 
   @ManyToOne(() => Post)
   @JoinColumn({ name: 'post_id' })
   post: Post;
 
-  @Column({ name: 'buyer_id' })
-  buyerId: number;
+  @Column({ name: 'buyer_id', type: 'uuid' })
+  buyerId: string;
 
   @ManyToOne(() => User)
   @JoinColumn({ name: 'buyer_id' })

@@ -3,10 +3,10 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import {
   DEFAULT_DB_TYPE,
-  DEFAULT_MAX_PRICE,
   THROTTLE_LIMIT,
   THROTTLE_TTL_MS,
 } from './common/constants/app.constants';
+import { env } from './config/env';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -20,6 +20,8 @@ import { User } from './entities/user.entity';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { PostsModule } from './modules/posts/posts.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -43,20 +45,15 @@ import { AuthModule } from './modules/auth/auth.module';
     CategoriesModule,
     HealthModule,
     AuthModule,
+    PostsModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: 'CURRENCY', useValue: 'VND' },
-    {
-      provide: 'PRICE_LIMIT',
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
-        const maxPriceEnv = configService.get<string>('MAX_PRICE');
-        return maxPriceEnv ? Number(maxPriceEnv) : DEFAULT_MAX_PRICE;
-      },
-    },
+    { provide: 'PRICE_LIMIT', useValue: env.MAX_PRICE },
   ],
 })
 export class AppModule {}

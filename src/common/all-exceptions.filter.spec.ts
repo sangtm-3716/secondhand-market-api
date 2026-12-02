@@ -1,5 +1,6 @@
 import {
   ArgumentsHost,
+  BadRequestException,
   HttpStatus,
   Logger,
   NotFoundException,
@@ -86,6 +87,23 @@ describe('AllExceptionsFilter', () => {
         code: 'POST_NOT_FOUND',
         message: 'Post not found',
         details: undefined,
+      }),
+    );
+  });
+
+  it('keeps the validation message array in details', () => {
+    filter.catch(
+      new BadRequestException(['price must not be less than 1']),
+      host,
+    );
+
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'BAD_REQUEST',
+        message: 'price must not be less than 1',
+        details: expect.objectContaining({
+          message: ['price must not be less than 1'],
+        }),
       }),
     );
   });

@@ -26,10 +26,12 @@ async function bootstrap() {
     .setVersion('1.0')
     .addTag('app', 'placeholder endpoints serving basic content')
     .addTag('posts', 'Item listings')
+    .addTag('categories', 'Item categories')
     .addTag('orders', 'purchase orders')
     .addTag('reviews', 'buyer reviews after a completed order')
     .addTag('health', 'health check endpoint with db ping')
     .addTag('auth', 'register and login')
+    .addTag('users', 'User profiles')
     .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, config);
