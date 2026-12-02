@@ -40,6 +40,7 @@ import { UsersModule } from './modules/users/users.module';
         database: config.get<string>('DB_NAME'),
         entities: [User, Category, Post, Order, Review, RefreshToken],
         synchronize: false,
+        logging: ['query'],
       }),
     }),
     CategoriesModule,

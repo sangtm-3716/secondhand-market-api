@@ -30,9 +30,19 @@ describe('PostsController', () => {
   let token: string;
   let adminToken: string;
 
+  // Chainable stand-in for SelectQueryBuilder<Post>
+  const queryBuilder = {
+    andWhere: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    addOrderBy: jest.fn().mockReturnThis(),
+    skip: jest.fn().mockReturnThis(),
+    take: jest.fn().mockReturnThis(),
+    getManyAndCount: jest.fn(),
+  };
+
   // Minimal stand-in for Repository<Post>
   const postsRepo = {
-    find: jest.fn(),
+    createQueryBuilder: jest.fn(() => queryBuilder),
     findOneBy: jest.fn(),
     create: jest.fn((data: Partial<Post>) => ({ ...data })),
     save: jest.fn((post: Partial<Post>) =>
@@ -84,20 +94,138 @@ describe('PostsController', () => {
 
   const auth = () => ({ Authorization: `Bearer ${token}` });
 
-  it('GET /v1/posts lists posts newest first without a token', async () => {
-    postsRepo.find.mockResolvedValue([{ id: POST_ID }]);
+  it('GET /v1/posts returns the first page with defaults, without a token', async () => {
+    queryBuilder.getManyAndCount.mockResolvedValue([[{ id: POST_ID }], 45]);
 
     const res = await request(app.getHttpServer()).get('/v1/posts').expect(200);
 
     // TransformInterceptor wraps every success body as { data, meta }
     expect(Object.keys(res.body).sort()).toEqual(['data', 'meta']);
-    expect(res.body.data).toEqual([{ id: POST_ID }]);
+    expect(res.body.data).toEqual({
+      items: [{ id: POST_ID }],
+      meta: { page: 1, limit: 20, total: 45, totalPages: 3 },
+    });
     expect(new Date(res.body.meta.requestedAt).toISOString()).toBe(
       res.body.meta.requestedAt,
     );
-    expect(postsRepo.find).toHaveBeenCalledWith({
-      order: { createdAt: 'DESC' },
+    expect(queryBuilder.andWhere).not.toHaveBeenCalled();
+    expect(queryBuilder.orderBy).toHaveBeenCalledWith('post.createdAt', 'DESC');
+    expect(queryBuilder.addOrderBy).toHaveBeenCalledWith('post.id', 'DESC');
+    expect(queryBuilder.skip).toHaveBeenCalledWith(0);
+    expect(queryBuilder.take).toHaveBeenCalledWith(20);
+  });
+
+  it('GET /v1/posts?page=3&limit=5 skips (page - 1) * limit records', async () => {
+    queryBuilder.getManyAndCount.mockResolvedValue([[], 12]);
+
+    const res = await request(app.getHttpServer())
+      .get('/v1/posts?page=3&limit=5')
+      .expect(200);
+
+    expect(res.body.data.meta).toEqual({
+      page: 3,
+      limit: 5,
+      total: 12,
+      totalPages: 3,
     });
+    expect(queryBuilder.skip).toHaveBeenCalledWith(10);
+    expect(queryBuilder.take).toHaveBeenCalledWith(5);
+  });
+
+  it('GET /v1/posts applies every filter as a bound parameter', async () => {
+    queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+    const categoryId = validBody.categoryId;
+
+    await request(app.getHttpServer())
+      .get('/v1/posts')
+      .query({ categoryId, minPrice: 0, maxPrice: 1100000, keyword: 'Wave' })
+      .expect(200);
+
+    expect(queryBuilder.andWhere.mock.calls).toEqual([
+      ['post.categoryId = :categoryId', { categoryId }],
+      ['post.price >= :minPrice', { minPrice: 0 }],
+      ['post.price <= :maxPrice', { maxPrice: 1100000 }],
+      ['post.title ILIKE :keyword', { keyword: '%Wave%' }],
+    ]);
+  });
+
+  it.each([
+    ['50%', '%50\\%%'],
+    ['a_b', '%a\\_b%'],
+    ['abc\\', '%abc\\\\%'],
+  ])(
+    'GET /v1/posts?keyword=%s escapes LIKE wildcards',
+    async (keyword, pattern) => {
+      queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await request(app.getHttpServer())
+        .get('/v1/posts')
+        .query({ keyword })
+        .expect(200);
+
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        'post.title ILIKE :keyword',
+        {
+          keyword: pattern,
+        },
+      );
+    },
+  );
+
+  it('GET /v1/posts returns 400 INVALID_PRICE_RANGE when minPrice > maxPrice', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/posts?minPrice=2000&maxPrice=1000')
+      .expect(400);
+
+    expect(res.body.code).toBe('INVALID_PRICE_RANGE');
+    expect(res.body.message).toBe('minPrice must not be greater than maxPrice');
+    expect(queryBuilder.getManyAndCount).not.toHaveBeenCalled();
+  });
+
+  it('GET /v1/posts allows minPrice equal to maxPrice', async () => {
+    queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+    await request(app.getHttpServer())
+      .get('/v1/posts?minPrice=1000&maxPrice=1000')
+      .expect(200);
+  });
+
+  it('GET /v1/posts?sortBy=price&order=ASC sorts by price then id ascending', async () => {
+    queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+    await request(app.getHttpServer())
+      .get('/v1/posts?sortBy=price&order=ASC')
+      .expect(200);
+
+    expect(queryBuilder.orderBy).toHaveBeenCalledWith('post.price', 'ASC');
+    expect(queryBuilder.addOrderBy).toHaveBeenCalledWith('post.id', 'ASC');
+  });
+
+  it.each([
+    ['limit=51', 'limit must not be greater than 50'],
+    ['limit=0', 'limit must not be less than 1'],
+    ['page=0', 'page must not be less than 1'],
+    ['page=abc', 'page must be an integer number'],
+    ['page=1.5', 'page must be an integer number'],
+    ['categoryId=abc', 'categoryId must be a UUID'],
+    ['minPrice=-1', 'minPrice must not be less than 0'],
+    ['maxPrice=1.5', 'maxPrice must be an integer number'],
+    [
+      `keyword=${'a'.repeat(101)}`,
+      'keyword must be shorter than or equal to 100 characters',
+    ],
+    [
+      'sortBy=sellerId',
+      'sortBy must be one of the following values: createdAt, price',
+    ],
+    ['order=up', 'order must be one of the following values: ASC, DESC'],
+  ])('GET /v1/posts?%s returns 400', async (qs, message) => {
+    const res = await request(app.getHttpServer())
+      .get(`/v1/posts?${qs}`)
+      .expect(400);
+
+    expect(JSON.stringify(res.body)).toContain(message);
+    expect(queryBuilder.getManyAndCount).not.toHaveBeenCalled();
   });
 
   it('GET /v1/posts/:id returns the post without a token', async () => {
