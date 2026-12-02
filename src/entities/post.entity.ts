@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -22,6 +23,7 @@ export class Post {
   @Column({ type: 'text' })
   description: string;
 
+  @Index()
   @Column({ type: 'bigint', transformer: numericStringTransformer })
   price: number;
 
