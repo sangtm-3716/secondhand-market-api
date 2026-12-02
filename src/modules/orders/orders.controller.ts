@@ -16,9 +16,15 @@ export class OrdersController {
   @ApiResponse({ status: 201, description: 'Pending order created' })
   @ApiResponse({
     status: 400,
-    description: 'Invalid body, or POST_NOT_FOUND: post does not exist',
+    description:
+      'Invalid body, POST_NOT_FOUND: post does not exist, or QT1_SELF_PURCHASE: buyer is the seller',
   })
   @ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'QT2_NOT_AVAILABLE: post is not available, or QT3_ORDER_EXISTS: post already has a pending/confirmed order',
+  })
   create(@Body() dto: CreateOrderDto, @CurrentUser('id') buyerId: string) {
     return this.ordersService.create(dto, buyerId);
   }

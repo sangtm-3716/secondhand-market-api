@@ -12,4 +12,7 @@ export enum ErrorCode {
   UserNotFound = 'USER_NOT_FOUND',
   InvalidId = 'INVALID_ID',
   InvalidPriceRange = 'INVALID_PRICE_RANGE',
+  SelfPurchase = 'QT1_SELF_PURCHASE',
+  PostNotAvailable = 'QT2_NOT_AVAILABLE',
+  OrderExists = 'QT3_ORDER_EXISTS',
 }

@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { AppError } from '../../common/app-error';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { OrderStatus } from '../../common/enums/order-status.enum';
@@ -20,6 +20,31 @@ export class OrdersService {
           ErrorCode.PostNotFound,
           'Post not found',
           HttpStatus.BAD_REQUEST,
+        );
+      }
+      if (post.sellerId === buyerId) {
+        throw new AppError(
+          ErrorCode.SelfPurchase,
+          'You cannot purchase your own post',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      if (post.status !== PostStatus.Available) {
+        throw new AppError(
+          ErrorCode.PostNotAvailable,
+          'Post is not available',
+          HttpStatus.CONFLICT,
+        );
+      }
+      const hasActiveOrder = await manager.existsBy(Order, {
+        postId: post.id,
+        status: In([OrderStatus.Pending, OrderStatus.Confirmed]),
+      });
+      if (hasActiveOrder) {
+        throw new AppError(
+          ErrorCode.OrderExists,
+          'Post already has an active order',
+          HttpStatus.CONFLICT,
         );
       }
 
