@@ -1,5 +1,6 @@
 import {
   Body,
+  ClassSerializerInterceptor,
   Controller,
   Delete,
   Get,
@@ -43,6 +44,20 @@ export class PostsController {
   })
   findAll(@Query() query: QueryPostsDto) {
     return this.postsService.findAll(query);
+  }
+
+  @Public()
+  @Get('n-plus-one')
+  @UseInterceptors(ClassSerializerInterceptor)
+  findAllNPlusOne(@Query() query: QueryPostsDto) {
+    return this.postsService.findAllNPlusOne(query);
+  }
+
+  @Public()
+  @Get('with-seller')
+  @UseInterceptors(ClassSerializerInterceptor)
+  findAllWithSeller(@Query() query: QueryPostsDto) {
+    return this.postsService.findAllWithSeller(query);
   }
 
   @Public()
