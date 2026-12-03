@@ -1,8 +1,12 @@
 import {
+  applyDecorators,
   Body,
   Controller,
   Get,
   Headers,
+  Param,
+  ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseInterceptors,
@@ -64,4 +68,74 @@ export class OrdersController {
   get(@CurrentUser('id') userId: string, @Query() query: PaginationQueryDto) {
     return this.ordersService.findBuyerOrders(userId, query);
   }
+
+  @Get(':id')
+  @ApiBearerAuth()
+  @ApiResponse({ status: 200, description: 'Order detail with its post' })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid order id, or ORDER_NOT_FOUND: order does not exist',
+  })
+  @ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' })
+  @ApiResponse({
+    status: 403,
+    description: 'NOT_ORDER_PARTY: only the buyer or seller can view',
+  })
+  findOne(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) orderId: string,
+  ) {
+    return this.ordersService.findOneForParty(orderId, userId);
+  }
+
+  @Patch(':id/confirm')
+  @ApiOrderActionResponses('Order confirmed (seller only)')
+  confirm(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) orderId: string,
+  ) {
+    return this.ordersService.performOrderAction(orderId, 'confirm', userId);
+  }
+
+  @Patch(':id/complete')
+  @ApiOrderActionResponses('Order completed, post marked sold (buyer only)')
+  complete(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) orderId: string,
+  ) {
+    return this.ordersService.performOrderAction(orderId, 'complete', userId);
+  }
+
+  @Patch(':id/cancel')
+  @ApiOrderActionResponses(
+    'Order cancelled, post available again (buyer or seller)',
+  )
+  cancel(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) orderId: string,
+  ) {
+    return this.ordersService.performOrderAction(orderId, 'cancel', userId);
+  }
+}
+
+function ApiOrderActionResponses(okDescription: string) {
+  return applyDecorators(
+    ApiBearerAuth(),
+    ApiResponse({ status: 200, description: okDescription }),
+    ApiResponse({
+      status: 400,
+      description: 'Invalid order id, or ORDER_NOT_FOUND: order does not exist',
+    }),
+    ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' }),
+    ApiResponse({
+      status: 403,
+      description:
+        'NOT_ORDER_PARTY: user is not the side allowed to perform this action',
+    }),
+    ApiResponse({
+      status: 409,
+      description:
+        'QT4_INVALID_TRANSITION: action not allowed from the current status',
+    }),
+  );
 }

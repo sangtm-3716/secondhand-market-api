@@ -16,4 +16,7 @@ export enum ErrorCode {
   PostNotAvailable = 'QT2_NOT_AVAILABLE',
   OrderExists = 'QT3_ORDER_EXISTS',
   IdempotencyKeyConflict = 'IDEMPOTENCY_KEY_CONFLICT',
+  OrderNotFound = 'ORDER_NOT_FOUND',
+  InvalidTransition = 'QT4_INVALID_TRANSITION',
+  NotOrderParty = 'NOT_ORDER_PARTY',
 }
