@@ -88,6 +88,28 @@ export class OrdersController {
     return this.ordersService.findOneForParty(orderId, userId);
   }
 
+  @Get(':id/history')
+  @ApiBearerAuth()
+  @ApiResponse({
+    status: 200,
+    description: 'Status transitions of the order, oldest first',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid order id, or ORDER_NOT_FOUND: order does not exist',
+  })
+  @ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' })
+  @ApiResponse({
+    status: 403,
+    description: 'NOT_ORDER_PARTY: only the buyer or seller can view',
+  })
+  findHistory(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) orderId: string,
+  ) {
+    return this.ordersService.findHistoryForParty(orderId, userId);
+  }
+
   @Patch(':id/confirm')
   @ApiOrderActionResponses('Order confirmed (seller only)')
   confirm(

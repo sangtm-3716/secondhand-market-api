@@ -23,6 +23,7 @@ import {
   ORDER_IDEMPOTENCY_KEY_UNIQUE,
   Order,
 } from '../../entities/order.entity';
+import { OrderStatusHistory } from '../../entities/order-status-history.entity';
 import { Post } from '../../entities/post.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { assertOrderParty } from './order-party';
@@ -187,8 +188,15 @@ export class OrdersService {
         );
       }
 
+      const fromStatus = order.status;
       order.status = to;
       const saved = await manager.save(order);
+      await manager.insert(OrderStatusHistory, {
+        orderId: order.id,
+        fromStatus,
+        toStatus: to,
+        changedBy: userId,
+      });
       if (postStatus) {
         await manager.update(Post, order.postId, { status: postStatus });
         saved.post.status = postStatus;
@@ -206,6 +214,17 @@ export class OrdersService {
       'You are not a party of this order',
     );
     return order;
+  }
+
+  async findHistoryForParty(
+    orderId: string,
+    userId: string,
+  ): Promise<OrderStatusHistory[]> {
+    await this.findOneForParty(orderId, userId);
+    return this.dataSource.manager.find(OrderStatusHistory, {
+      where: { orderId },
+      order: { createdAt: 'ASC' },
+    });
   }
 
   private async findOrderWithPost(

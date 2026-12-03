@@ -13,6 +13,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Category } from './entities/category.entity';
 import { Order } from './entities/order.entity';
+import { OrderStatusHistory } from './entities/order-status-history.entity';
 import { Post } from './entities/post.entity';
 import { RefreshToken } from './entities/refresh-token.entity';
 import { Review } from './entities/review.entity';
@@ -39,7 +40,15 @@ import { UsersModule } from './modules/users/users.module';
         username: config.get<string>('DB_USERNAME'),
         password: config.get<string>('DB_PASSWORD'),
         database: config.get<string>('DB_NAME'),
-        entities: [User, Category, Post, Order, Review, RefreshToken],
+        entities: [
+          User,
+          Category,
+          Post,
+          Order,
+          OrderStatusHistory,
+          Review,
+          RefreshToken,
+        ],
         synchronize: false,
       }),
     }),
