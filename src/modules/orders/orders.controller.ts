@@ -62,6 +62,6 @@ export class OrdersController {
   @ApiResponse({ status: 400, description: 'Invalid query params' })
   @ApiResponse({ status: 401, description: 'MISSING_TOKEN or INVALID_TOKEN' })
   get(@CurrentUser('id') userId: string, @Query() query: PaginationQueryDto) {
-    return this.ordersService.get(userId, query);
+    return this.ordersService.findBuyerOrders(userId, query);
   }
 }

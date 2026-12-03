@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import { IsNull, MoreThan, QueryFailedError, Repository } from 'typeorm';
 import { AppError } from '../../common/app-error';
+import { PG_UNIQUE_VIOLATION } from '../../common/constants/database.constants';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { RefreshToken } from '../../entities/refresh-token.entity';
 import { User } from '../../entities/user.entity';
@@ -53,7 +54,7 @@ export class AuthService {
     } catch (error: unknown) {
       if (
         error instanceof QueryFailedError &&
-        error.driverError.code === '23505'
+        error.driverError.code === PG_UNIQUE_VIOLATION
       ) {
         throw new AppError(
           ErrorCode.EmailTaken,

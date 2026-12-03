@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { DataSource, In, QueryFailedError, Repository } from 'typeorm';
 import { AppError } from '../../common/app-error';
+import { PG_UNIQUE_VIOLATION } from '../../common/constants/database.constants';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { OrderStatus } from '../../common/enums/order-status.enum';
 import { PostStatus } from '../../common/enums/post-status.enum';
@@ -13,8 +14,6 @@ import { Post } from '../../entities/post.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
-
-const PG_UNIQUE_VIOLATION = '23505';
 
 @Injectable()
 export class OrdersService {
@@ -30,7 +29,7 @@ export class OrdersService {
     idempotencyKey?: string,
   ): Promise<Order> {
     if (idempotencyKey) {
-      const existing = await this.orders.findOneBy({ idempotencyKey, buyerId });
+      const existing = await this.findByIdempotencyKey(idempotencyKey, buyerId);
       if (existing) return existing;
     }
     try {
@@ -76,11 +75,7 @@ export class OrdersService {
         status: In([OrderStatus.Pending, OrderStatus.Confirmed]),
       });
       if (hasActiveOrder) {
-        throw new AppError(
-          ErrorCode.OrderExists,
-          'Post already has an active order',
-          HttpStatus.CONFLICT,
-        );
+        throw this.activeOrderExistsError();
       }
 
       const order = await manager.save(
@@ -112,7 +107,7 @@ export class OrdersService {
       throw error;
     }
     if (idempotencyKey) {
-      const existing = await this.orders.findOneBy({ idempotencyKey, buyerId });
+      const existing = await this.findByIdempotencyKey(idempotencyKey, buyerId);
       if (existing) return existing;
       if (driverError.constraint === ORDER_IDEMPOTENCY_KEY_UNIQUE) {
         throw new AppError(
@@ -123,18 +118,29 @@ export class OrdersService {
       }
     }
     if (driverError.constraint === ORDER_ACTIVE_POST_UNIQUE) {
-      throw new AppError(
-        ErrorCode.OrderExists,
-        'Post already has an active order',
-        HttpStatus.CONFLICT,
-      );
+      throw this.activeOrderExistsError();
     }
     throw error;
   }
 
-  async get(userId: string, { page, limit }: PaginationQueryDto) {
+  private findByIdempotencyKey(
+    idempotencyKey: string,
+    buyerId: string,
+  ): Promise<Order | null> {
+    return this.orders.findOneBy({ idempotencyKey, buyerId });
+  }
+
+  private activeOrderExistsError(): AppError {
+    return new AppError(
+      ErrorCode.OrderExists,
+      'Post already has an active order',
+      HttpStatus.CONFLICT,
+    );
+  }
+
+  async findBuyerOrders(buyerId: string, { page, limit }: PaginationQueryDto) {
     const [items, total] = await this.orders.findAndCount({
-      where: { buyerId: userId },
+      where: { buyerId },
       order: { createdAt: 'DESC', id: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
