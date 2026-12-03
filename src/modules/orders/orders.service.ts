@@ -46,7 +46,10 @@ export class OrdersService {
     idempotencyKey: string | null,
   ): Promise<Order> {
     return this.dataSource.transaction(async (manager) => {
-      const post = await manager.findOneBy(Post, { id: dto.postId });
+      const post = await manager.findOne(Post, {
+        where: { id: dto.postId },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!post) {
         throw new AppError(
           ErrorCode.PostNotFound,
