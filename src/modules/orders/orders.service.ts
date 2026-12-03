@@ -1,14 +1,20 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, In, QueryFailedError, Repository } from 'typeorm';
 import { AppError } from '../../common/app-error';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { OrderStatus } from '../../common/enums/order-status.enum';
 import { PostStatus } from '../../common/enums/post-status.enum';
-import { Order } from '../../entities/order.entity';
+import {
+  ORDER_ACTIVE_POST_UNIQUE,
+  ORDER_IDEMPOTENCY_KEY_UNIQUE,
+  Order,
+} from '../../entities/order.entity';
 import { Post } from '../../entities/post.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
+
+const PG_UNIQUE_VIOLATION = '23505';
 
 @Injectable()
 export class OrdersService {
@@ -18,7 +24,27 @@ export class OrdersService {
     private readonly orders: Repository<Order>,
   ) {}
 
-  create(dto: CreateOrderDto, buyerId: string): Promise<Order> {
+  async create(
+    dto: CreateOrderDto,
+    buyerId: string,
+    idempotencyKey?: string,
+  ): Promise<Order> {
+    if (idempotencyKey) {
+      const existing = await this.orders.findOneBy({ idempotencyKey, buyerId });
+      if (existing) return existing;
+    }
+    try {
+      return await this.placeOrder(dto, buyerId, idempotencyKey ?? null);
+    } catch (error) {
+      return this.handleUniqueViolation(error, buyerId, idempotencyKey);
+    }
+  }
+
+  private placeOrder(
+    dto: CreateOrderDto,
+    buyerId: string,
+    idempotencyKey: string | null,
+  ): Promise<Order> {
     return this.dataSource.transaction(async (manager) => {
       const post = await manager.findOneBy(Post, { id: dto.postId });
       if (!post) {
@@ -60,12 +86,47 @@ export class OrdersService {
           buyerId,
           amount: post.price,
           status: OrderStatus.Pending,
+          idempotencyKey,
         }),
       );
 
       await manager.update(Post, post.id, { status: PostStatus.Reserved });
       return order;
     });
+  }
+
+  private async handleUniqueViolation(
+    error: unknown,
+    buyerId: string,
+    idempotencyKey?: string,
+  ): Promise<Order> {
+    const driverError = (error as QueryFailedError).driverError as
+      { code?: string; constraint?: string } | undefined;
+    if (
+      !(error instanceof QueryFailedError) ||
+      driverError?.code !== PG_UNIQUE_VIOLATION
+    ) {
+      throw error;
+    }
+    if (idempotencyKey) {
+      const existing = await this.orders.findOneBy({ idempotencyKey, buyerId });
+      if (existing) return existing;
+      if (driverError.constraint === ORDER_IDEMPOTENCY_KEY_UNIQUE) {
+        throw new AppError(
+          ErrorCode.IdempotencyKeyConflict,
+          'Idempotency key already used by another request',
+          HttpStatus.CONFLICT,
+        );
+      }
+    }
+    if (driverError.constraint === ORDER_ACTIVE_POST_UNIQUE) {
+      throw new AppError(
+        ErrorCode.OrderExists,
+        'Post already has an active order',
+        HttpStatus.CONFLICT,
+      );
+    }
+    throw error;
   }
 
   async get(userId: string, { page, limit }: PaginationQueryDto) {

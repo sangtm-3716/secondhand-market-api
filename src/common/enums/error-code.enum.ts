@@ -15,4 +15,5 @@ export enum ErrorCode {
   SelfPurchase = 'QT1_SELF_PURCHASE',
   PostNotAvailable = 'QT2_NOT_AVAILABLE',
   OrderExists = 'QT3_ORDER_EXISTS',
+  IdempotencyKeyConflict = 'IDEMPOTENCY_KEY_CONFLICT',
 }
