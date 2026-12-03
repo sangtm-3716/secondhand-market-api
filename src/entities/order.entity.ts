@@ -13,8 +13,11 @@ import { numericStringTransformer } from './numeric-string.transformer';
 import { Post } from './post.entity';
 import { User } from './user.entity';
 
+export const ORDER_ACTIVE_POST_UNIQUE = 'UQ_orders_one_active_per_post';
+export const ORDER_IDEMPOTENCY_KEY_UNIQUE = 'UQ_orders_idempotency_key';
+
 @Entity('orders')
-@Index('UQ_orders_one_active_per_post', ['postId'], {
+@Index(ORDER_ACTIVE_POST_UNIQUE, ['postId'], {
   unique: true,
   where: `"status" IN ('pending', 'confirmed')`,
 })
@@ -41,6 +44,10 @@ export class Order {
 
   @Column({ type: 'enum', enum: OrderStatus, default: OrderStatus.Pending })
   status: OrderStatus;
+
+  @Index(ORDER_IDEMPOTENCY_KEY_UNIQUE, { unique: true })
+  @Column({ name: 'idempotency_key', type: 'text', nullable: true })
+  idempotencyKey: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

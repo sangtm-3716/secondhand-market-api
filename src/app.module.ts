@@ -20,6 +20,7 @@ import { User } from './entities/user.entity';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { OrdersModule } from './modules/orders/orders.module';
 import { PostsModule } from './modules/posts/posts.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -40,12 +41,12 @@ import { UsersModule } from './modules/users/users.module';
         database: config.get<string>('DB_NAME'),
         entities: [User, Category, Post, Order, Review, RefreshToken],
         synchronize: false,
-        logging: ['query'],
       }),
     }),
     CategoriesModule,
     HealthModule,
     AuthModule,
+    OrdersModule,
     PostsModule,
     UsersModule,
   ],

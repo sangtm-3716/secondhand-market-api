@@ -6,42 +6,16 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Max,
   MaxLength,
   Min,
 } from 'class-validator';
+import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
 import {
   POST_SORT_FIELDS,
   SORT_ORDERS,
 } from '../../../common/constants/post.constants';
 
-export class QueryPostsDto {
-  @ApiPropertyOptional({
-    description: 'Page number',
-    type: Number,
-    minimum: 1,
-    default: 1,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page: number = 1;
-
-  @ApiPropertyOptional({
-    description: 'Number of items per page',
-    type: Number,
-    minimum: 1,
-    maximum: 50,
-    default: 20,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(50)
-  limit: number = 20;
-
+export class QueryPostsDto extends PaginationQueryDto {
   @ApiPropertyOptional({ format: 'uuid', description: 'Filter by category' })
   @IsOptional()
   @IsUUID()
