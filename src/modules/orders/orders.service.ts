@@ -170,7 +170,7 @@ export class OrdersService {
     userId: string,
   ): Promise<Order> {
     return this.dataSource.transaction(async (manager) => {
-      const order = await this.findOrderWithPost(manager, orderId);
+      const order = await this.findOrderWithPost(manager, orderId, true);
       assertOrderParty(
         order,
         userId,
@@ -211,10 +211,12 @@ export class OrdersService {
   private async findOrderWithPost(
     manager: EntityManager,
     orderId: string,
+    lock = false,
   ): Promise<Order> {
     const order = await manager.findOne(Order, {
       where: { id: orderId },
       relations: { post: true },
+      ...(lock && { lock: { mode: 'pessimistic_write', tables: ['orders'] } }),
     });
     if (!order) {
       throw new AppError(
