@@ -1,10 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { AppError } from '../../common/app-error';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { OrderStatus } from '../../common/enums/order-status.enum';
 import { Order } from '../../entities/order.entity';
 import { Review } from '../../entities/review.entity';
+import { User } from '../../entities/user.entity';
 import { CreateReviewDto } from './dto/create-review.dto';
 
 @Injectable()
@@ -47,7 +48,7 @@ export class ReviewsService {
         );
       }
 
-      return manager.save(
+      const review = await manager.save(
         manager.create(Review, {
           orderId: order.id,
           reviewerId,
@@ -56,6 +57,30 @@ export class ReviewsService {
           comment: dto.comment ?? null,
         }),
       );
+      await this.refreshRating(manager, review.revieweeId);
+      return review;
     });
+  }
+
+  findForUser(revieweeId: string): Promise<Review[]> {
+    return this.dataSource.manager.find(Review, {
+      where: { revieweeId },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+  }
+
+  private async refreshRating(
+    manager: EntityManager,
+    userId: string,
+  ): Promise<void> {
+    await manager
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        rating: () =>
+          '(SELECT COALESCE(AVG(r.stars), 0) FROM reviews r WHERE r.reviewee_id = :userId)',
+      })
+      .where('id = :userId', { userId })
+      .execute();
   }
 }
