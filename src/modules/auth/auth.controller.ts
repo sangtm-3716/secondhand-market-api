@@ -44,7 +44,8 @@ export class AuthController {
   })
   @ApiResponse({
     status: 401,
-    description: 'INVALID_CREDENTIALS: wrong email or password',
+    description:
+      'INVALID_CREDENTIALS: wrong email or password, or ACCOUNT_LOCKED: account locked by an admin',
   })
   @ApiResponse({ status: 429, description: 'Too many login attempts' })
   login(@Body() dto: LoginDto) {

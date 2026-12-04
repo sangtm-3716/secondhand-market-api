@@ -22,4 +22,5 @@ export enum ErrorCode {
   OrderNotCompleted = 'QT6_ORDER_NOT_COMPLETED',
   NotOrderBuyer = 'NOT_ORDER_BUYER',
   AlreadyReviewed = 'QT6_ALREADY_REVIEWED',
+  AccountLocked = 'ACCOUNT_LOCKED',
 }
