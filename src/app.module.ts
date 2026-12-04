@@ -20,6 +20,7 @@ import { Review } from './entities/review.entity';
 import { User } from './entities/user.entity';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { HealthModule } from './modules/health/health.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PostsModule } from './modules/posts/posts.module';
@@ -55,6 +56,7 @@ import { UsersModule } from './modules/users/users.module';
     }),
     CategoriesModule,
     HealthModule,
+    AdminModule,
     AuthModule,
     OrdersModule,
     PostsModule,
