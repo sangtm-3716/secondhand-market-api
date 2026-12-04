@@ -78,6 +78,13 @@ export class AuthService {
         HttpStatus.UNAUTHORIZED,
       );
     }
+    if (user.lockedAt) {
+      throw new AppError(
+        ErrorCode.AccountLocked,
+        'This account has been locked',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
 
     return this.issueTokens(user);
   }
