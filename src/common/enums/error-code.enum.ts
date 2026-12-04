@@ -19,4 +19,7 @@ export enum ErrorCode {
   OrderNotFound = 'ORDER_NOT_FOUND',
   InvalidTransition = 'QT4_INVALID_TRANSITION',
   NotOrderParty = 'NOT_ORDER_PARTY',
+  OrderNotCompleted = 'QT6_ORDER_NOT_COMPLETED',
+  NotOrderBuyer = 'NOT_ORDER_BUYER',
+  AlreadyReviewed = 'QT6_ALREADY_REVIEWED',
 }
