@@ -1,16 +1,17 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, IsNull, Repository } from 'typeorm';
 import { AppError } from '../../common/app-error';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { Post } from '../../entities/post.entity';
+import { RefreshToken } from '../../entities/refresh-token.entity';
 import { User } from '../../entities/user.entity';
 
 @Injectable()
 export class AdminService {
   constructor(
+    private readonly dataSource: DataSource,
     @InjectRepository(Post) private readonly posts: Repository<Post>,
-    @InjectRepository(User) private readonly users: Repository<User>,
   ) {}
 
   async removePost(id: string): Promise<Post> {
@@ -25,17 +26,25 @@ export class AdminService {
     return this.posts.softRemove(post);
   }
 
-  async lockUser(id: string): Promise<User> {
-    const user = await this.users.findOneBy({ id });
-    if (!user) {
-      throw new AppError(
-        ErrorCode.UserNotFound,
-        'User not found',
-        HttpStatus.NOT_FOUND,
+  lockUser(id: string): Promise<User> {
+    return this.dataSource.transaction(async (manager) => {
+      const user = await manager.findOneBy(User, { id });
+      if (!user) {
+        throw new AppError(
+          ErrorCode.UserNotFound,
+          'User not found',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      if (user.lockedAt) return user;
+
+      user.lockedAt = new Date();
+      await manager.update(
+        RefreshToken,
+        { userId: id, revokedAt: IsNull() },
+        { revokedAt: user.lockedAt },
       );
-    }
-    if (user.lockedAt) return user;
-    user.lockedAt = new Date();
-    return this.users.save(user);
+      return manager.save(user);
+    });
   }
 }
