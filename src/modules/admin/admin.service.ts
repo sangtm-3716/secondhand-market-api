@@ -15,15 +15,23 @@ export class AdminService {
   ) {}
 
   async removePost(id: string): Promise<Post> {
-    const post = await this.posts.findOneBy({ id });
-    if (!post) {
-      throw new AppError(
-        ErrorCode.PostNotFound,
-        'Post not found',
-        HttpStatus.NOT_FOUND,
-      );
-    }
-    return this.posts.softRemove(post);
+    const { affected } = await this.posts.softDelete({ id });
+    if (!affected) throw this.postNotFound();
+    return this.findPost(id);
+  }
+
+  async findPost(id: string): Promise<Post> {
+    const post = await this.posts.findOne({ where: { id }, withDeleted: true });
+    if (!post) throw this.postNotFound();
+    return post;
+  }
+
+  private postNotFound(): AppError {
+    return new AppError(
+      ErrorCode.PostNotFound,
+      'Post not found',
+      HttpStatus.NOT_FOUND,
+    );
   }
 
   lockUser(id: string): Promise<User> {
