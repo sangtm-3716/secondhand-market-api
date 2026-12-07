@@ -190,6 +190,23 @@ describe('AuthService', () => {
       await expect(service.register(dto)).rejects.toBe(dbError);
     });
 
+    it('stores a bcrypt hash of the password, never the plain text', async () => {
+      usersRepo.findOneBy.mockResolvedValue(null);
+      usersRepo.create.mockImplementation((data: Partial<User>) => data);
+      usersRepo.save.mockImplementation((data: Partial<User>) =>
+        Promise.resolve(buildUser({ ...data, id: 'user-2' })),
+      );
+
+      await service.register(dto);
+
+      const { passwordHash: storedHash } = usersRepo.create.mock
+        .calls[0][0] as Partial<User>;
+      expect(storedHash).not.toBe(dto.password);
+      await expect(bcrypt.compare(dto.password, storedHash!)).resolves.toBe(
+        true,
+      );
+    });
+
     it('returns the created user without passwordHash', async () => {
       usersRepo.findOneBy.mockResolvedValue(null);
       usersRepo.create.mockImplementation((data: Partial<User>) => data);
