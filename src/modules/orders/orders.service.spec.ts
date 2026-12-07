@@ -5,6 +5,7 @@ import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { PG_UNIQUE_VIOLATION } from '../../common/constants/database.constants';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { OrderStatus } from '../../common/enums/order-status.enum';
+import { OrderStatusHistory } from '../../entities/order-status-history.entity';
 import { PostStatus } from '../../common/enums/post-status.enum';
 import {
   ORDER_ACTIVE_POST_UNIQUE,
@@ -29,8 +30,11 @@ describe('OrdersService', () => {
     create: jest.fn(),
     save: jest.fn(),
     update: jest.fn(),
+    insert: jest.fn(),
+    find: jest.fn(),
   };
   const dataSource = {
+    manager,
     transaction: jest.fn((cb: (manager: EntityManager) => unknown) =>
       cb(manager as unknown as EntityManager),
     ),
@@ -45,6 +49,19 @@ describe('OrdersService', () => {
       status: PostStatus.Available,
       ...overrides,
     }) as Post;
+
+  const OUTSIDER_ID = 'outsider-1';
+  const ORDER_ID = 'order-1';
+
+  const buildOrder = (overrides: Partial<Order> = {}): Order =>
+    ({
+      id: ORDER_ID,
+      postId: POST_ID,
+      buyerId: BUYER_ID,
+      status: OrderStatus.Pending,
+      post: buildPost({ status: PostStatus.Reserved }),
+      ...overrides,
+    }) as Order;
 
   // Lets placeOrder pass every check up to manager.save.
   const arrangeOrderablePost = () => {
@@ -225,6 +242,156 @@ describe('OrdersService', () => {
       await expect(service.create({ postId: POST_ID }, BUYER_ID)).rejects.toBe(
         dbError,
       );
+    });
+  });
+
+  describe('performOrderAction', () => {
+    beforeEach(() => {
+      manager.save.mockImplementation((order: Order) => Promise.resolve(order));
+    });
+
+    it('loads the order with its post under a pessimistic_write lock on orders', async () => {
+      manager.findOne.mockResolvedValue(buildOrder());
+
+      await service.performOrderAction(ORDER_ID, 'confirm', SELLER_ID);
+
+      expect(manager.findOne).toHaveBeenCalledWith(Order, {
+        where: { id: ORDER_ID },
+        relations: { post: true },
+        lock: { mode: 'pessimistic_write', tables: ['orders'] },
+      });
+    });
+
+    it('lets the seller confirm a pending order and records the history', async () => {
+      manager.findOne.mockResolvedValue(buildOrder());
+
+      const order = await service.performOrderAction(
+        ORDER_ID,
+        'confirm',
+        SELLER_ID,
+      );
+
+      expect(order.status).toBe(OrderStatus.Confirmed);
+      expect(manager.insert).toHaveBeenCalledWith(OrderStatusHistory, {
+        orderId: ORDER_ID,
+        fromStatus: OrderStatus.Pending,
+        toStatus: OrderStatus.Confirmed,
+        changedBy: SELLER_ID,
+      });
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('marks the post SOLD when the buyer completes a confirmed order', async () => {
+      manager.findOne.mockResolvedValue(
+        buildOrder({ status: OrderStatus.Confirmed }),
+      );
+
+      const order = await service.performOrderAction(
+        ORDER_ID,
+        'complete',
+        BUYER_ID,
+      );
+
+      expect(order.status).toBe(OrderStatus.Completed);
+      expect(manager.update).toHaveBeenCalledWith(Post, POST_ID, {
+        status: PostStatus.Sold,
+      });
+      expect(order.post.status).toBe(PostStatus.Sold);
+    });
+
+    it('rejects an action not allowed from the current status with INVALID_TRANSITION', async () => {
+      manager.findOne.mockResolvedValue(
+        buildOrder({ status: OrderStatus.Completed }),
+      );
+
+      await expectAppError(
+        service.performOrderAction(ORDER_ID, 'cancel', BUYER_ID),
+        ErrorCode.InvalidTransition,
+        HttpStatus.CONFLICT,
+      );
+      expect(manager.save).not.toHaveBeenCalled();
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the buyer confirming', 'confirm', BUYER_ID],
+      ['the seller completing', 'complete', SELLER_ID],
+      ['an outsider cancelling', 'cancel', OUTSIDER_ID],
+    ] as const)(
+      'rejects %s with NOT_ORDER_PARTY',
+      async (_label, action, userId) => {
+        manager.findOne.mockResolvedValue(
+          buildOrder({ status: OrderStatus.Confirmed }),
+        );
+
+        await expectAppError(
+          service.performOrderAction(ORDER_ID, action, userId),
+          ErrorCode.NotOrderParty,
+          HttpStatus.FORBIDDEN,
+        );
+        expect(manager.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects an unknown order with ORDER_NOT_FOUND', async () => {
+      manager.findOne.mockResolvedValue(null);
+
+      await expectAppError(
+        service.performOrderAction(ORDER_ID, 'confirm', SELLER_ID),
+        ErrorCode.OrderNotFound,
+        HttpStatus.BAD_REQUEST,
+      );
+    });
+  });
+
+  describe('findOneForParty', () => {
+    it.each([
+      ['buyer', BUYER_ID],
+      ['seller', SELLER_ID],
+    ])('returns the order to its %s', async (_party, userId) => {
+      const existing = buildOrder();
+      manager.findOne.mockResolvedValue(existing);
+
+      await expect(service.findOneForParty(ORDER_ID, userId)).resolves.toBe(
+        existing,
+      );
+    });
+
+    it('rejects a user who is neither buyer nor seller with NOT_ORDER_PARTY', async () => {
+      manager.findOne.mockResolvedValue(buildOrder());
+
+      await expectAppError(
+        service.findOneForParty(ORDER_ID, OUTSIDER_ID),
+        ErrorCode.NotOrderParty,
+        HttpStatus.FORBIDDEN,
+      );
+    });
+  });
+
+  describe('findHistoryForParty', () => {
+    it('returns the history oldest first to a party of the order', async () => {
+      const history = [{ id: 'h-1' }] as OrderStatusHistory[];
+      manager.findOne.mockResolvedValue(buildOrder());
+      manager.find.mockResolvedValue(history);
+
+      await expect(
+        service.findHistoryForParty(ORDER_ID, BUYER_ID),
+      ).resolves.toBe(history);
+      expect(manager.find).toHaveBeenCalledWith(OrderStatusHistory, {
+        where: { orderId: ORDER_ID },
+        order: { createdAt: 'ASC' },
+      });
+    });
+
+    it('rejects an outsider without reading the history', async () => {
+      manager.findOne.mockResolvedValue(buildOrder());
+
+      await expectAppError(
+        service.findHistoryForParty(ORDER_ID, OUTSIDER_ID),
+        ErrorCode.NotOrderParty,
+        HttpStatus.FORBIDDEN,
+      );
+      expect(manager.find).not.toHaveBeenCalled();
     });
   });
 });
