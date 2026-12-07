@@ -2,13 +2,13 @@ import { HttpStatus } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
-import { AppError } from '../../common/app-error';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { OrderStatus } from '../../common/enums/order-status.enum';
 import { PostStatus } from '../../common/enums/post-status.enum';
 import { Order } from '../../entities/order.entity';
 import { Post } from '../../entities/post.entity';
 import { OrdersService } from './orders.service';
+import { expectAppError } from '../../../test/helpers/expect-app-error';
 
 describe('OrdersService', () => {
   let service: OrdersService;
@@ -40,17 +40,6 @@ describe('OrdersService', () => {
       status: PostStatus.Available,
       ...overrides,
     }) as Post;
-
-  const expectAppError = async (
-    promise: Promise<unknown>,
-    code: ErrorCode,
-    status: HttpStatus,
-  ) => {
-    const error = await promise.catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(AppError);
-    expect((error as AppError).code).toBe(code);
-    expect((error as AppError).getStatus()).toBe(status);
-  };
 
   beforeEach(async () => {
     jest.clearAllMocks();

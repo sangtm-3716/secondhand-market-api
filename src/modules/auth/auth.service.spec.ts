@@ -3,12 +3,12 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import { AppError } from '../../common/app-error';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { RefreshToken } from '../../entities/refresh-token.entity';
 import { User } from '../../entities/user.entity';
 import { AuthService } from './auth.service';
+import { expectAppError } from '../../../test/helpers/expect-app-error';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -32,17 +32,6 @@ describe('AuthService', () => {
       lockedAt: null,
       ...overrides,
     }) as User;
-
-  const expectAppError = async (
-    promise: Promise<unknown>,
-    code: ErrorCode,
-    status: HttpStatus,
-  ) => {
-    const error = await promise.catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(AppError);
-    expect((error as AppError).code).toBe(code);
-    expect((error as AppError).getStatus()).toBe(status);
-  };
 
   beforeAll(async () => {
     passwordHash = await bcrypt.hash('correct-password', 4);
