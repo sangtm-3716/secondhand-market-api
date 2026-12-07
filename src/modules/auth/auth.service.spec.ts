@@ -12,6 +12,9 @@ import { User } from '../../entities/user.entity';
 import { AuthService } from './auth.service';
 import { expectAppError } from '../../../test/helpers/expect-app-error';
 
+const sha256 = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
+
 describe('AuthService', () => {
   let service: AuthService;
   let passwordHash: string;
@@ -77,6 +80,25 @@ describe('AuthService', () => {
         email: 'alice@example.com',
         role: UserRole.Member,
       });
+    });
+
+    it('returns a refresh token and stores only its sha256 hash', async () => {
+      usersRepo.findOneBy.mockResolvedValue(buildUser());
+
+      const result = await service.login({
+        email: 'alice@example.com',
+        password: 'correct-password',
+      });
+
+      expect(result.refreshToken).toEqual(expect.any(String));
+      expect(refreshTokensRepo.insert).toHaveBeenCalledWith({
+        userId: 'user-1',
+        tokenHash: sha256(result.refreshToken),
+        expiresAt: expect.any(Date),
+      });
+      expect(refreshTokensRepo.insert).not.toHaveBeenCalledWith(
+        expect.objectContaining({ tokenHash: result.refreshToken }),
+      );
     });
 
     it('rejects a wrong password with INVALID_CREDENTIALS', async () => {
@@ -161,7 +183,6 @@ describe('AuthService', () => {
   describe('refresh', () => {
     const NOW = new Date('2026-01-01T00:00:00Z');
     const OLD_TOKEN = 'old-refresh-token';
-    const OLD_TOKEN_HASH = createHash('sha256').update(OLD_TOKEN).digest('hex');
     const storedToken = { id: 'rt-1', userId: 'user-1' } as RefreshToken;
 
     beforeEach(() => {
@@ -199,7 +220,7 @@ describe('AuthService', () => {
       await service.refresh({ refreshToken: OLD_TOKEN }).catch(() => {});
 
       expect(refreshTokensRepo.findOneBy).toHaveBeenCalledWith({
-        tokenHash: OLD_TOKEN_HASH,
+        tokenHash: sha256(OLD_TOKEN),
         revokedAt: IsNull(),
         expiresAt: MoreThan(NOW),
       });
