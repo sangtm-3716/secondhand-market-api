@@ -4,7 +4,8 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { createHash } from 'node:crypto';
-import { IsNull, MoreThan } from 'typeorm';
+import { IsNull, MoreThan, QueryFailedError } from 'typeorm';
+import { PG_UNIQUE_VIOLATION } from '../../common/constants/database.constants';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { RefreshToken } from '../../entities/refresh-token.entity';
@@ -159,6 +160,34 @@ describe('AuthService', () => {
         HttpStatus.CONFLICT,
       );
       expect(usersRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('throws 409 EMAIL_TAKEN when a concurrent signup hits the unique index', async () => {
+      // Both requests pass the findOneBy check; the second insert violates the unique email index.
+      usersRepo.findOneBy.mockResolvedValue(null);
+      usersRepo.create.mockImplementation((data: Partial<User>) => data);
+      usersRepo.save.mockRejectedValue(
+        new QueryFailedError('INSERT ...', [], {
+          code: PG_UNIQUE_VIOLATION,
+        } as unknown as Error),
+      );
+
+      await expectAppError(
+        service.register(dto),
+        ErrorCode.EmailTaken,
+        HttpStatus.CONFLICT,
+      );
+    });
+
+    it('rethrows database errors other than unique violations', async () => {
+      const dbError = new QueryFailedError('INSERT ...', [], {
+        code: '57014',
+      } as unknown as Error);
+      usersRepo.findOneBy.mockResolvedValue(null);
+      usersRepo.create.mockImplementation((data: Partial<User>) => data);
+      usersRepo.save.mockRejectedValue(dbError);
+
+      await expect(service.register(dto)).rejects.toBe(dbError);
     });
 
     it('returns the created user without passwordHash', async () => {
