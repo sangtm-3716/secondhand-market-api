@@ -3,6 +3,8 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
+import { createHash } from 'node:crypto';
+import { IsNull, MoreThan } from 'typeorm';
 import { ErrorCode } from '../../common/enums/error-code.enum';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { RefreshToken } from '../../entities/refresh-token.entity';
@@ -19,7 +21,11 @@ describe('AuthService', () => {
     create: jest.fn(),
     save: jest.fn(),
   };
-  const refreshTokensRepo = { insert: jest.fn() };
+  const refreshTokensRepo = {
+    findOneBy: jest.fn(),
+    update: jest.fn(),
+    insert: jest.fn(),
+  };
   const jwtService = { signAsync: jest.fn() };
 
   const buildUser = (overrides: Partial<User> = {}): User =>
@@ -149,6 +155,101 @@ describe('AuthService', () => {
         role: UserRole.Member,
       });
       expect(result).not.toHaveProperty('passwordHash');
+    });
+  });
+
+  describe('refresh', () => {
+    const NOW = new Date('2026-01-01T00:00:00Z');
+    const OLD_TOKEN = 'old-refresh-token';
+    const OLD_TOKEN_HASH = createHash('sha256').update(OLD_TOKEN).digest('hex');
+    const storedToken = { id: 'rt-1', userId: 'user-1' } as RefreshToken;
+
+    beforeEach(() => {
+      jest.useFakeTimers({
+        now: NOW,
+        doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+      });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('revokes the used token and issues a new token pair', async () => {
+      refreshTokensRepo.findOneBy.mockResolvedValue(storedToken);
+      refreshTokensRepo.update.mockResolvedValue({ affected: 1 });
+      usersRepo.findOneBy.mockResolvedValue(buildUser());
+      jwtService.signAsync.mockResolvedValue('new-access-token');
+
+      const result = await service.refresh({ refreshToken: OLD_TOKEN });
+
+      expect(refreshTokensRepo.update).toHaveBeenCalledWith(
+        { id: 'rt-1', revokedAt: IsNull() },
+        { revokedAt: NOW },
+      );
+      expect(usersRepo.findOneBy).toHaveBeenCalledWith({ id: 'user-1' });
+      expect(result.accessToken).toBe('new-access-token');
+      expect(result.refreshToken).toEqual(expect.any(String));
+      expect(result.refreshToken).not.toBe(OLD_TOKEN);
+    });
+
+    it('only looks up unrevoked, unexpired tokens by their sha256 hash', async () => {
+      refreshTokensRepo.findOneBy.mockResolvedValue(null);
+
+      await service.refresh({ refreshToken: OLD_TOKEN }).catch(() => {});
+
+      expect(refreshTokensRepo.findOneBy).toHaveBeenCalledWith({
+        tokenHash: OLD_TOKEN_HASH,
+        revokedAt: IsNull(),
+        expiresAt: MoreThan(NOW),
+      });
+    });
+
+    it('rejects a revoked, expired or unknown token with INVALID_REFRESH_TOKEN', async () => {
+      refreshTokensRepo.findOneBy.mockResolvedValue(null);
+
+      await expectAppError(
+        service.refresh({ refreshToken: OLD_TOKEN }),
+        ErrorCode.InvalidRefreshToken,
+        HttpStatus.UNAUTHORIZED,
+      );
+      expect(refreshTokensRepo.update).not.toHaveBeenCalled();
+      expect(refreshTokensRepo.insert).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token revoked concurrently (update affects 0 rows) with 401', async () => {
+      refreshTokensRepo.findOneBy.mockResolvedValue(storedToken);
+      refreshTokensRepo.update.mockResolvedValue({ affected: 0 });
+
+      await expectAppError(
+        service.refresh({ refreshToken: OLD_TOKEN }),
+        ErrorCode.InvalidRefreshToken,
+        HttpStatus.UNAUTHORIZED,
+      );
+      expect(jwtService.signAsync).not.toHaveBeenCalled();
+      expect(refreshTokensRepo.insert).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token whose user no longer exists with INVALID_REFRESH_TOKEN', async () => {
+      refreshTokensRepo.findOneBy.mockResolvedValue(storedToken);
+      refreshTokensRepo.update.mockResolvedValue({ affected: 1 });
+      usersRepo.findOneBy.mockResolvedValue(null);
+
+      await expectAppError(
+        service.refresh({ refreshToken: OLD_TOKEN }),
+        ErrorCode.InvalidRefreshToken,
+        HttpStatus.UNAUTHORIZED,
+      );
+      expect(refreshTokensRepo.insert).not.toHaveBeenCalled();
+    });
+
+    it('rejects an empty token without querying the database', async () => {
+      await expectAppError(
+        service.refresh({ refreshToken: '' }),
+        ErrorCode.InvalidRefreshToken,
+        HttpStatus.UNAUTHORIZED,
+      );
+      expect(refreshTokensRepo.findOneBy).not.toHaveBeenCalled();
     });
   });
 });
