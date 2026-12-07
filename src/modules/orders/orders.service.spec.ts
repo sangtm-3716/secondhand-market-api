@@ -18,7 +18,7 @@ describe('OrdersService', () => {
   const POST_ID = 'post-1';
 
   // Fake EntityManager handed straight to the transaction callback.
-  const m = {
+  const manager = {
     findOne: jest.fn(),
     existsBy: jest.fn(),
     create: jest.fn(),
@@ -27,7 +27,7 @@ describe('OrdersService', () => {
   };
   const dataSource = {
     transaction: jest.fn((cb: (manager: EntityManager) => unknown) =>
-      cb(m as unknown as EntityManager),
+      cb(manager as unknown as EntityManager),
     ),
   };
   const ordersRepo = { findOneBy: jest.fn() };
@@ -57,45 +57,49 @@ describe('OrdersService', () => {
 
   describe('create', () => {
     it('rejects buying your own post with QT1_SELF_PURCHASE and saves nothing', async () => {
-      m.findOne.mockResolvedValue(buildPost({ sellerId: BUYER_ID }));
+      manager.findOne.mockResolvedValue(buildPost({ sellerId: BUYER_ID }));
 
       await expectAppError(
         service.create({ postId: POST_ID }, BUYER_ID),
         ErrorCode.SelfPurchase,
         HttpStatus.BAD_REQUEST,
       );
-      expect(m.save).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('rejects a post that is not available with QT2_NOT_AVAILABLE', async () => {
-      m.findOne.mockResolvedValue(buildPost({ status: PostStatus.Reserved }));
+      manager.findOne.mockResolvedValue(
+        buildPost({ status: PostStatus.Reserved }),
+      );
 
       await expectAppError(
         service.create({ postId: POST_ID }, BUYER_ID),
         ErrorCode.PostNotAvailable,
         HttpStatus.CONFLICT,
       );
-      expect(m.save).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('rejects a post that does not exist with POST_NOT_FOUND', async () => {
-      m.findOne.mockResolvedValue(null);
+      manager.findOne.mockResolvedValue(null);
 
       await expectAppError(
         service.create({ postId: POST_ID }, BUYER_ID),
         ErrorCode.PostNotFound,
         HttpStatus.BAD_REQUEST,
       );
-      expect(m.save).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('creates a pending order priced at the post price and reserves the post', async () => {
-      m.findOne.mockResolvedValue(buildPost());
-      m.existsBy.mockResolvedValue(false);
-      m.create.mockImplementation((_entity: unknown, data: Partial<Order>) => ({
-        ...data,
-      }));
-      m.save.mockImplementation((order: Partial<Order>) =>
+      manager.findOne.mockResolvedValue(buildPost());
+      manager.existsBy.mockResolvedValue(false);
+      manager.create.mockImplementation(
+        (_entity: unknown, data: Partial<Order>) => ({
+          ...data,
+        }),
+      );
+      manager.save.mockImplementation((order: Partial<Order>) =>
         Promise.resolve({ id: 'order-1', ...order }),
       );
 
@@ -108,17 +112,17 @@ describe('OrdersService', () => {
         status: OrderStatus.Pending,
         amount: 150000,
       });
-      expect(m.update).toHaveBeenCalledWith(Post, POST_ID, {
+      expect(manager.update).toHaveBeenCalledWith(Post, POST_ID, {
         status: PostStatus.Reserved,
       });
     });
 
     it('loads the post with a pessimistic_write lock', async () => {
-      m.findOne.mockResolvedValue(null);
+      manager.findOne.mockResolvedValue(null);
 
       await service.create({ postId: POST_ID }, BUYER_ID).catch(() => {});
 
-      expect(m.findOne).toHaveBeenCalledWith(
+      expect(manager.findOne).toHaveBeenCalledWith(
         Post,
         expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
       );
